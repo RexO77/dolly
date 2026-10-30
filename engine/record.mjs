@@ -15,7 +15,7 @@ import { clipUrl, presets } from './config.mjs';
 import { openBrowser, fitWindow } from './browser.mjs';
 import { startCapture, stitch } from './capture.mjs';
 import { helpers } from './input.mjs';
-import { sleep, tempo } from './motion.mjs';
+import { driveClock, sleep, tempo } from './motion.mjs';
 import { probe, requireTools } from './ffmpeg.mjs';
 import { writeJson } from './files.mjs';
 
@@ -49,27 +49,20 @@ function watchReloads(page) {
 /**
  * Slow the product down `slow` times for the length of the take: its CSS
  * animations and transitions through Chrome's playback rate, and its timers
- * and animation frames through a page clock driven at the same rate. The
- * hand slows with it (through `tempo`). Returns a function that undoes it.
+ * and animation frames through a page clock held to the wall clock at the
+ * same rate (`driveClock`), so the two stay in step. The hand slows with it
+ * (through `tempo`). Returns a function that undoes it.
  */
 async function slowDown(page, slow) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / slow });
   await page.clock.pauseAt(await page.evaluate(() => Date.now()));
-  let running = true;
-  const STEP = 8;
-  const drive = (async () => {
-    while (running) {
-      await page.clock.runFor(STEP / slow).catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, STEP));
-    }
-  })();
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / slow });
+  const stopClock = driveClock({ slow, advance: (ms) => page.clock.runFor(ms).catch(() => undefined) });
   tempo.slow = slow;
   return async () => {
     tempo.slow = 1;
-    running = false;
-    await drive;
+    await stopClock();
     await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 }).catch(() => undefined);
     await cdp.detach().catch(() => undefined);
     await page.clock.resume().catch(() => undefined);

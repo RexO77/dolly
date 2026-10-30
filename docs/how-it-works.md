@@ -163,7 +163,7 @@ This is what happens, in order:
 
 You never see the window. That is the point.
 
-The hand is invisible, but it is real. Dolly sends real mouse moves and clicks, so hovers and presses look the way they do for a person. Glides curve gently and land softly, and a still hand drifts by a pixel. `h.hand({ seed })` makes the hand's small random wobbles repeat exactly on every take.
+The hand is invisible, but it is real. Dolly sends real mouse moves and clicks, so hovers and presses look the way they do for a person. Glides curve gently and land softly, and a still hand drifts by a pixel. A glide lights up only what it leaves and what it lands on: with no cursor, a row or menu item flashing on the way reads as a stutter, so the pointer skips over anything else that would hover. `h.hand({ seed })` makes the hand's small random wobbles repeat exactly on every take.
 
 **What gets saved:**
 

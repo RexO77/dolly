@@ -36,19 +36,21 @@ const master = join(ws, 'masters/wrenly', `${clip}.mp4`);
 const media = join(root, 'site/public/media');
 const PROXY = 1600;
 const STILL_AT = 6.9; // seconds into the take: the issue open, before its status changes
-const FILM_WIDTH = 1280;
+const FILM_WIDTH = 1920;
 const FILM_POSTER_AT = 9.58; // seconds into the film: the close-up on the issue, just marked done
 
 mkdirSync(join(media, 'shots'), { recursive: true });
 const ff = (args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args]);
 
 /*
- * The launch film, for the web. Its grain is part of the look, so x264 is
- * tuned to keep it: at CRF 24 the grain smears into blocks in the dark, at
- * CRF 20 with tune grain it holds, and the film is still under 4 MB.
+ * The launch film, for the web, at full width so its text stays crisp. Its
+ * grain is part of the look, so x264 is tuned to keep it, and at 1920 the
+ * grain sets the size: at CRF 22 it is kept whole and the film is 14 MB, at
+ * CRF 24 it smears into blocks in the dark, and at CRF 23.25 it holds in
+ * about 4 MB, more bits a frame than the old 1280 copy at CRF 20.
  */
 const film = join(ws, 'out/wrenly', 'wrenly-launch-film');
-ff(['-i', `${film}.mp4`, '-vf', `scale=${FILM_WIDTH}:-2`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-tune', 'grain', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(media, 'film.mp4')]);
+ff(['-i', `${film}.mp4`, '-vf', `scale=${FILM_WIDTH}:-2`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '23.25', '-tune', 'grain', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(media, 'film.mp4')]);
 /* Beside the demo, the poster should say "launch film" at a glance, so it is a close-up rather than the payoff's wide. */
 const filmPoster = join(media, 'film.png');
 ff(['-ss', String(FILM_POSTER_AT), '-i', `${film}.mp4`, '-frames:v', '1', '-vf', `scale=${FILM_WIDTH}:-2`, filmPoster]);

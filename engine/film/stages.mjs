@@ -92,16 +92,17 @@ function draftOf(film) {
  * reports each step as it starts: 'film' (the spec, from filmFor), the
  * renderer's 'shot', 'ending' and 'sound', then 'poster' and each 'judge'.
  * A `draft` renders <clip>-film-draft.mp4 instead, small and quick (DRAFT),
- * with no poster, and leaves the final alone.
+ * with no poster, and leaves the final alone. `fps` renders at another rate
+ * than the film's own.
  */
-export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false, draft = false } = {}) {
+export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false, draft = false, fps } = {}) {
   const directed = filmFor(project, clip, { redirect });
   const { film, warnings } = directed;
   onStep?.('film', directed);
   const src = sources(project, clip, film);
   mkdirSync(project.paths.out, { recursive: true });
   const out = draft ? clip.paths.launchDraft : clip.paths.launch;
-  const result = await renderFilm({ ...src, out, onProgress, onStep, ...(draft ? draftOf(film) : {}) });
+  const result = await renderFilm({ ...src, out, onProgress, onStep, ...(draft ? draftOf(film) : {}), ...(fps ? { fps } : {}) });
   if (draft) {
     const judged = await judgeLaunch(project, clip, { film, onStep });
     return { out, poster: null, duration: result.duration, frames: result.frames, warnings, notes: judged.notes, shots: judged.shots, stills: judged.frames };

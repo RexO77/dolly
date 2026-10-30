@@ -106,7 +106,7 @@ The default export is the take. It receives `h`, bound to the page and to the cl
 | `h.hover(target, glide?)` | glide onto it |
 | `h.drag(from, to, {ms, hold})` | press, drag and release, eased like a hand |
 | `h.moveTo(x, y, ms?)` | glide to a point on an even ease |
-| `h.path(to, ms, {ctrl, curve})` | glide along a curve through a control point |
+| `h.path(to, ms, {ctrl, curve, sweep})` | glide along a curve through a control point; only what it leaves and lands on hover, unless `sweep` |
 | `h.move(x, y)` | move in one event: nothing on the way hovers |
 | `h.press(ms?)` | mouse down and up |
 | `h.type(text, perChar?)` | type at an even pace with a little jitter |
@@ -126,7 +126,7 @@ There is no cursor in a Dolly clip, so a hand shows only through what it lights 
 
 | Name | What it does |
 | --- | --- |
-| `hand.glide(to, ms, {bend, curve})` | glide on an arc; `bend` is a control point, a signed bow as a share of the distance, or seeded |
+| `hand.glide(to, ms, {bend, curve, sweep})` | glide on an arc; `bend` is a control point, a signed bow as a share of the distance, or seeded |
 | `hand.dwell(ms)` | rest, drifting a pixel |
 | `hand.press()` | a press 62 to 105ms long |
 | `hand.clickAt(to, {glide, dwell, bend, beat})` | glide, settle, press; returns the clip time of the press, and marks it as `beat` when given |
