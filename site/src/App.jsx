@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Stage } from './Stage.jsx';
-import { Commands, Tabs, Prompt, Mark, CopyButton, Reel } from './parts.jsx';
+import { Commands, Prompt, Mark, CopyButton, Reel } from './parts.jsx';
 import { media, storedTheme } from './hooks.js';
 import { VideoPlayer } from './Player.jsx';
 
 const GITHUB = 'https://github.com/RexO77/dolly';
 const DOCS = `${import.meta.env.BASE_URL}docs/`;
 const PKG = '@nischalskanda/dolly';
-const INSTALL = `npm install -g ${PKG}`;
+const INSTALL = `npx ${PKG} setup`;
 
 const PROMPT = 'Record a clip of the settings page with Dolly: switch the theme to dark and let the change play. Add the product to my Dolly workspace if it is not there yet, then give me the Studio command so I can direct it.';
 
@@ -99,24 +99,17 @@ export function App() {
         </section>
 
         <section className="block wrap" id="install" aria-labelledby="install-h">
-          <h2 id="install-h" className="section-title">Install it, then make your first clip.</h2>
+          <h2 id="install-h" className="section-title">Set it up, then ask for your first clip.</h2>
           <div className="start">
             <div className="card">
-              <Tabs
-                label="Install with"
-                tabs={{
-                  npm: <Commands lines={[[INSTALL]]} label="Install with npm" />,
-                  pnpm: <Commands lines={[[`pnpm add -g ${PKG}`]]} label="Install with pnpm" />,
-                  yarn: <Commands lines={[[`yarn global add ${PKG}`]]} label="Install with yarn" />,
-                  bun: <Commands lines={[[`bun add -g ${PKG}`]]} label="Install with bun" />,
-                }}
-              />
-              <p className="needs">Needs Node 22, Chrome, ffmpeg and cwebp. <code>dolly doctor</code> checks.</p>
+              <Commands label="In your product's repo" lines={[[INSTALL]]} />
+              <p className="needs">Needs Node 22 and Chrome. It brings ffmpeg if you have none, makes a workspace beside the repo, adds the product and gives your agent the skill.</p>
             </div>
             <div className="card">
               <Commands
-                label="Your first clip"
+                label="Or step by step"
                 lines={[
+                  [`npm install -g ${PKG}`],
                   ['dolly init'],
                   ['dolly init shop --from ~/code/shop'],
                   ['dolly record shop first'],

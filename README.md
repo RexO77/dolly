@@ -31,25 +31,28 @@ Each is judged by its own rules: the demo by the camera's notes, the launch film
 
 ## Install
 
-| | |
-| --- | --- |
-| npm | `npm install -g @nischalskanda/dolly` |
-| pnpm | `pnpm add -g @nischalskanda/dolly` |
-| yarn | `yarn global add @nischalskanda/dolly` (Yarn 1; on Yarn 2+, use `yarn dlx @nischalskanda/dolly`) |
-| bun | `bun add -g @nischalskanda/dolly` |
+In your product's repo:
 
-Or try it without installing: `npx @nischalskanda/dolly doctor`.
+```sh
+npx @nischalskanda/dolly setup
+```
+
+It checks the machine, makes a workspace beside the repo (`../dolly-clips`, never inside it), adds the product from its `package.json`, links the agent skill into `~/.claude/skills` (and `~/.agents/skills` for Codex), and prints the prompt to paste into your agent. Run it again any time: it keeps what is already set up.
+
+To have `dolly` as a command, install it globally: `npm install -g @nischalskanda/dolly` (or `pnpm add -g`, `yarn global add`, `bun add -g`).
 
 ### What it needs
 
 - **Node 22** or newer
 - **Google Chrome**, the one you already have. Dolly never downloads a browser. To use another Chrome binary, set `DOLLY_CHROME` to its path.
-- **ffmpeg** (with libx264) and **cwebp**. On macOS: `brew install ffmpeg webp`.
+- **ffmpeg** with libx264. Dolly uses yours when it has libx264, and otherwise the one it brings (`ffmpeg-static`, an optional dependency). `DOLLY_FFMPEG` names another.
 - **A display.** A take plays in a real window off screen. A retina display gives you 2x masters, which keep leans sharp.
 
 `dolly doctor` checks all of it and prints the exact command for anything missing.
 
 ## Quick start
+
+With an agent, after `dolly setup`, paste: *Make a demo clip of shop's settings page with Dolly.* By hand:
 
 ```sh
 mkdir clips && cd clips
@@ -84,11 +87,7 @@ Dolly starts the product's dev server when it needs it and stops it afterwards. 
 
 ### With an agent: the CLI and the skill
 
-Every step is a command, so any coding agent that can run a shell can drive Dolly. Scenarios are code, and agents write most of them. `skill/SKILL.md` tells an agent when to reach for Dolly and how to get from "a clip of the settings page" to a take ready for you to direct. For Claude Code:
-
-```sh
-ln -s "$(npm root -g)/@nischalskanda/dolly/skill" ~/.claude/skills/dolly
-```
+Every step is a command, so any coding agent that can run a shell can drive Dolly. Scenarios are code, and agents write most of them. `skill/SKILL.md` tells an agent when to reach for Dolly and how to get from "a clip of the settings page" to a take ready for you to direct. `dolly setup` installs it for Claude Code, Codex and Cursor; `npx skills add RexO77/dolly` works too.
 
 The agent records and checks the take; you direct it in the Studio. More in [docs/agents.md](docs/agents.md).
 
@@ -128,6 +127,7 @@ Each stage re-runs from what the last one wrote, so you can re-direct or re-rend
 
 | Command | What it does |
 | --- | --- |
+| `dolly setup` | in a product's repo: check the machine, make a workspace beside it, add the product, install the skill |
 | `dolly init [project]` | make a workspace, or add a product to it (`--from`, `--base`, `--port`, `--alias`) |
 | `dolly doctor [project]` | check this machine has what Dolly needs |
 | `dolly inspect <project> [path]` | list a page's controls and their boxes, with a screenshot |

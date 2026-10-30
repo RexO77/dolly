@@ -104,7 +104,7 @@ Then it writes `projects/shop/project.json`, a first script to edit, and an empt
 dolly doctor
 ```
 
-Dolly needs Node 22 or newer, ffmpeg (a video tool) built with H.264 support, cwebp (makes WebP images) and Google Chrome. `doctor` checks each one and prints the exact command to fix anything missing, for example `brew install ffmpeg webp` on a Mac. It also says whether each product is running. Dolly uses the Chrome you already have and never downloads a browser.
+Dolly needs Node 22 or newer, ffmpeg (a video tool) built with H.264 support, and Google Chrome. It uses your ffmpeg when it has H.264, and otherwise the one it brings, which also makes the WebP posters. `doctor` checks each one and prints the exact command to fix anything missing, for example `brew install ffmpeg` on a Mac. It also says whether each product is running. Dolly uses the Chrome you already have and never downloads a browser.
 
 ## A scenario: the script for one clip
 
@@ -401,7 +401,7 @@ The work splits like this:
 | --- | --- | --- |
 | `dolly init` | makes the current folder a workspace | once, in the folder for your clips |
 | `dolly init <product> --from <repo>` | adds a product: writes `project.json` and a first scenario | once per product |
-| `dolly doctor` | checks Node, Chrome, ffmpeg, cwebp and your products | first, and whenever something will not run |
+| `dolly doctor` | checks Node, Chrome, ffmpeg and your products | first, and whenever something will not run |
 | `dolly inspect <product> [page]` | lists a page's buttons and areas with their positions, plus a screenshot | before writing a scenario |
 | `dolly list [product]` | shows every clip and where it stands (recorded, rendered, out of date) | to see what needs doing |
 | `dolly record <product> <clip>` | records a take and builds its camera | after writing or changing a scenario, or when the product changed |
