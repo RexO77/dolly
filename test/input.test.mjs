@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { helpers, fraction } from '../engine/input.mjs';
-import { ease, seeded } from '../engine/motion.mjs';
+import { driveClock, ease, seeded } from '../engine/motion.mjs';
 
 /** A page that takes input and draws nothing: enough for the hand. */
 function fakePage() {
@@ -70,4 +70,29 @@ test('every hand curve runs from 0 to 1', () => {
 test('a box becomes fractions of the viewport, padded', () => {
   assert.deepEqual(fraction({ x: 144, y: 90, w: 288, h: 180 }, { width: 1440, height: 900 }, 0), { x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
   assert.deepEqual(fraction({ x: 150, y: 96, w: 276, h: 168 }, { width: 1440, height: 900 }, 6), { x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
+});
+
+test('a slow take\'s page clock keeps to wall time over slow, however long each advance takes', async () => {
+  let wall = 0;
+  const lag = seeded(7);
+  const advances = [];
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  const stop = driveClock({
+    slow: 4,
+    now: () => wall,
+    wait: async (ms) => {
+      await turn();
+      wall += ms;
+    },
+    /* Each advance is a round trip of 0 to 30ms. */
+    advance: async (ms) => {
+      advances.push(ms);
+      wall += lag.between(0, 30);
+    },
+  });
+  while (wall < 20000) await turn();
+  const advanced = await stop();
+  assert.ok(advances.every((ms) => Number.isInteger(ms) && ms > 0), 'whole, forward steps');
+  assert.equal(advances.reduce((a, b) => a + b, 0), advanced);
+  assert.ok(Math.abs(advanced - wall / 4) < 12, `${advanced}ms advanced in ${wall}ms of wall time at a quarter speed`);
 });
