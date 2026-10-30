@@ -65,15 +65,28 @@ The Studio plays the master through its camera live. The camera reads as a shot 
 
 ```sh
 dolly render shop shop-first
+dolly render shop shop-first --draft      # a quick, small draft beside the final
 dolly render shop                         # every recorded clip
 ```
 
 Every frame of the master goes through the camera and into the encoder. The project's preset sets the delivery: `web-1920` is 1920 wide at CRF 20, with a 1440-wide WebP poster. A clip's `meta.output` overrides any of it. The poster is the last frame (the finished state, held wide), or the frame `meta.poster` seconds in.
 
+A draft is the same clip at half the size, from the master decoded at half its pixels, with a quick encode: about four times faster. It goes to `out/<p>/<clip>-draft.mp4` and its poster, never replaces the final, and `dolly deliver` refuses it. A clip's name cannot end in `-draft`.
+
+## Check
+
+```sh
+dolly check shop shop-first               # is it ready? what to fix
+dolly check shop --json                   # every clip, for a script or an agent
+```
+
+Reads a clip the way the stages do: that it is recorded, its demo camera against the grammar (as `dolly record`, `dolly direct` and `dolly studio --text` report it), and its launch film by the judge. Each failure names its fix and the command that follows; it exits with 1 while anything fails. It writes nothing but a launch film's film file, as `dolly film --judge` does.
+
 ## Film
 
 ```sh
 dolly film shop shop-launch               # direct, render and judge the launch film
+dolly film shop shop-launch --draft       # a quick draft: half size, no motion blur or grain
 dolly film shop shop-launch --judge       # only judge it: each shot's middle frame
 ```
 
