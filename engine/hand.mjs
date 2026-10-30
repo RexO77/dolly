@@ -29,9 +29,13 @@ export function hand(h, { seed = 1, curve = ease.reach(), maxBow } = {}) {
   const rng = seeded(seed);
   const { page, mouse } = h;
 
-  /** Glide on a gentle arc. `bend`: a control point, a signed bow as a share of the distance, or seeded. */
-  const glide = (to, ms, { bend, curve: glideCurve = curve } = {}) =>
-    h.path(to, ms, { ctrl: controlPoint({ ...mouse }, to, bend, rng, maxBow), curve: glideCurve });
+  /**
+   * Glide on a gentle arc. `bend`: a control point, a signed bow as a share
+   * of the distance, or seeded. Only where it leaves and where it lands
+   * light up; `sweep` lights everything it crosses, as `h.path` does.
+   */
+  const glide = (to, ms, { bend, curve: glideCurve = curve, sweep } = {}) =>
+    h.path(to, ms, { ctrl: controlPoint({ ...mouse }, to, bend, rng, maxBow), curve: glideCurve, sweep });
 
   /** Rest for `ms`, drifting a pixel: a real hand is never dead still. */
   const dwell = async (ms) => {
