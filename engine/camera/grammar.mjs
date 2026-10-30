@@ -68,6 +68,15 @@ export const SPOT_FADE = 0.45;
 /** Master pixels per delivered pixel below which a lean is called soft: a 2% enlargement does not show, more than that blurs text. */
 export const SOFT_BELOW = 0.98;
 
+/**
+ * A draft: the same clip, quick to make and small, to check a cut before
+ * the final. Half the delivery's size from the master decoded at half its
+ * pixels (so a lean is as sharp as in the final), a fast encode, and a
+ * small poster. It renders beside the final as <clip>-draft and is never
+ * delivered.
+ */
+export const DRAFT = { scale: 0.5, decode: 0.5, crf: 28, x264: 'veryfast', poster: { width: 720, quality: 70 } };
+
 /*
  * The frame: the clip shown as a card on a background, flat, with no
  * perspective. Off unless a spec has a `frame`. Lengths are output pixels

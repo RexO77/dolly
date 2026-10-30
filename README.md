@@ -128,14 +128,15 @@ Each stage re-runs from what the last one wrote, so you can re-direct or re-rend
 | Command | What it does |
 | --- | --- |
 | `dolly setup` | in a product's repo: check the machine, make a workspace beside it, add the product, install the skill |
-| `dolly init [project]` | make a workspace, or add a product to it (`--from`, `--base`, `--port`, `--alias`) |
+| `dolly init [project]` | make a workspace, or add a product to it (`--from`, `--base`, `--port`, `--alias`), or a scenario to a project (`--demo`, `--launch`) |
 | `dolly doctor [project]` | check this machine has what Dolly needs |
 | `dolly inspect <project> [path]` | list a page's controls and their boxes, with a screenshot |
 | `dolly record <project> <clip...>` | record a take and build its camera (`--takes N`, `--render`, `--redirect`, `--query k=v`) |
+| `dolly check <project> [clip...]` | tell whether a clip is ready, with the fix for each failure (`--json`) |
 | `dolly studio <project> [clip]` | open the Studio (`--open`, `--port N`), or print shot lists (`--text`) |
-| `dolly render <project> [clip...]` | render clips and their posters into `out/` |
+| `dolly render <project> [clip...]` | render clips and their posters into `out/` (`--draft` for a quick one) |
 | `dolly deliver <project> [clip...]` | copy renders to the folder they ship from (`--yes` to replace, `--stills`) |
-| `dolly film <project> [clip...]` | make a clip's launch film and judge it (`--judge` only judges, `--redirect`) |
+| `dolly film <project> [clip...]` | make a clip's launch film and judge it (`--draft`, `--judge` only judges, `--redirect`) |
 | `dolly list [project]` | show the projects, their clips and where each stands |
 | `dolly direct <project> [clip...]` | rebuild cameras from saved takes (`--redirect` for Studio cameras too) |
 | `dolly poster <project> <clip> --at S` | take the poster from one moment |

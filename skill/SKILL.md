@@ -1,70 +1,68 @@
 ---
 name: dolly
-description: Record, re-cut and fix real product clips and launch films with Dolly (the `dolly` CLI). Use when a case study, README or site needs footage of a real web product; when a launch, feature trailer or teaser needs a cinematic film of the product's UI; when a clip must be re-cut because the product changed; or when a clip's poster or camera is wrong.
+description: Film a real web product with Dolly (the `dolly` CLI). Use for a demo clip of a feature (a case study, README or docs), a launch film (a launch post, trailer or teaser), re-recording clips after the product changed, or fixing a clip's camera or poster.
 ---
 
 # Dolly
 
-Dolly records a web product in an off-screen Chrome with no cursor while a scenario plays it at a human pace (the **take**), then directs a camera over the take and renders an MP4 and a poster. Your part is the scenario and the take. The person's part is directing: they watch the camera over the real take in the Studio (`dolly studio`) and render there.
+Dolly films a web product in an off-screen Chrome with no cursor while a scenario plays it (the **take**), then makes one of two cuts from it: a **demo** clip (flat, a camera that leans in and pulls back) or a **launch film** (hero shots of the UI in a black void, cut on the action, ending on copy and a logo). You turn a brief into a checked draft; the person reviews and directs it in the Studio.
 
-Everything goes through the `dolly` CLI. `dolly help <command>` is the source of truth for flags. The full reference is in Dolly's `docs/`, one folder up from this file: `scenarios.md` (the `h` API, `direction`), `camera.md` (the spec and the grammar), `workflow.md` (what each stage writes where), `film.md` (launch films). Read `scenarios.md` before writing your first scenario.
+`dolly help <command>` has every flag. `dolly help` ends on the path of Dolly's docs: read `scenarios.md` before your first scenario, and `film.md` before your first launch film.
 
-Dolly makes two kinds of video from a take. A **demo** clip (`dolly render`) is flat and legible, for docs and case studies. A **launch film** (`dolly film`) is hero shots of the UI tilted in a black void, cut on the action, ending on a line of copy and the logo, for launch posts and trailers. Ask which the person wants when it is not clear.
+## From a brief to a checked draft
 
-## A new clip
+1. **Read the brief.** Settle the cut (demo for docs and case studies, launch film for a launch or trailer; ask only when the brief gives neither), the page, the actions, and the one change worth watching. Done when you can name the clip (`<project>-<feature>`, or `-film` for a launch film) and list its actions in order.
+2. **Find the workspace and product.** `dolly list`. With no workspace, ask where clips live and run `dolly init` there (beside the product's repo, never in it); with no project, `dolly init <name> --from <repo>`. Then `dolly doctor`. Done when `dolly list` shows the project and every doctor line reads `ok`.
+3. **Inspect the page.** `dolly inspect <project> <path>`, and look at the screenshot it writes. Done when every control the hand presses and every region a shot looks at has a selector or an exact label.
+4. **Write the scenario.** `dolly init <project> --demo <clip>` or `--launch <clip>` writes one from the template; fill in its targets, `TIMING` and STORYBOARD, then its `direction` (demo) or `film` (launch). Done when every time in the STORYBOARD agrees with `TIMING` and every box the direction or film names is marked in the take.
+5. **Record.** `dolly record <project> <clip>`. Done when it prints `stitched the master` (5760 wide for a launch take) and every warning is fixed.
+6. **Draft.** `dolly render <project> <clip> --draft` for a demo, `dolly film <project> <clip> --draft` for a launch film. Done when it writes the `-draft.mp4`.
+7. **Check.** `dolly check <project> <clip>` (`--json` to parse). Each failure ends in a `fix:`: make that change, run the command it names, then check again. Done when check exits 0 and prints `ready`. Fix the scenario until the check passes; the check's rules are the owner's grammar, so leave them as they are.
+8. **Hand it over.** Give the person `dolly studio <project> <clip>` (it serves until ctrl-c, so it is theirs to run) and say what the check passed. They direct, Save and Render there. Render the final and `dolly deliver` only on their word; a delivered file that differs is replaced only with `--yes`, on their word too.
 
-1. **Find the workspace.** Run `dolly list` from the folder the person keeps clips in (or pass `--workspace DIR`). When there is none, ask where clips should live, and make one there with `dolly init`: a folder beside the products, never inside a product's repo. Done when `dolly list` prints without an error.
-2. **Check the machine.** `dolly doctor`. Done when every line reads `ok`; a project that is `down` but has a start command is fine, Dolly starts it.
-3. **Add the product** if `dolly list` does not show it: `dolly init <name> --from <product repo>`. Read the table it prints. Done when its port and start command match how the product really serves (check the product's dev config when the reason says "default").
-4. **Find the targets.** `dolly inspect <project> <path>` lists the page's controls with their boxes and writes a screenshot (look at it). Done when you have a selector or exact label for every control the hand touches and every region the camera leans in on.
-5. **Write the scenario** in `projects/<project>/scenarios/<clip>.mjs`, starting from the one `dolly init` wrote, in the storyboard format: doc comment, STORYBOARD shot list, `TIMING`, config objects, the take, a declarative `direction`. Done when `dolly list <project>` lists the clip (without `(no scenario)`) and every time in the STORYBOARD comment agrees with `TIMING` and the grammar.
-6. **Record.** `dolly record <project> <clip>`. Done when it prints `recorded` and `directed`, and every warning is fixed or explained to the person.
-7. **Check the camera.** `dolly studio <project> <clip> --text`. Done when every beat lands during a hold and the last hold is at least 0.8s.
-8. **Hand it over.** Give the person `dolly studio <project> <clip>`: it serves the Studio until ctrl-c, so it is theirs to run. They direct, Save and Render there.
-9. **Render and deliver** when the person asks: `dolly render <project> <clip>`, then `dolly deliver <project> <clip>`. Delivered files are shipped: when deliver lists files it kept, show them to the person, and pass `--yes` only on their word.
+## Demo scenarios
 
-## A launch film
+- A scenario reaches the product only through `h`; it imports nothing from Dolly. The grammar's numbers are on `h.grammar`.
+- Mark a **beat** (`h.beat`, or the `beat` option of a press) at each moment the camera cares about, and a **box** (`h.box`, `h.boxCss`) over each region it leans in on, measured where the region ends up.
+- Time the press after the lean settles: a lean takes `h.grammar.SPRING` (1.2s), rests `h.grammar.SETTLE` (0.35s), and the first starts at `h.grammar.ESTABLISH` (0.8s) at the earliest. Run the take on through the pull back: `h.until(done + hold + h.grammar.SPRING)`.
+- Give `h.hand({ seed })` a fixed seed, so a retake repeats. Add `sync` on the first beat whose box visibly changes.
 
-1. **Record a launch take**: a scenario of its own whose `meta` has `viewport: { dpr: 4 }`, `colorScheme: 'dark'` (the product's dark mode) and `slow: 4`. Play the story slowly enough to watch each action, mark a beat at each one, and mark a box (`h.boxCss(name, await h.boxOf(selector))`) on everything a shot might look at: a button, a row, a panel, a menu, a toast. Done when `dolly record` prints `recorded` at 5760 wide.
-2. **Write its `film`** in the same scenario: `{ shots: [{ on: beat, subject: box }...], ending: { copy, tagline, logo, name } }`, with one `{ on, wide: true }` payoff in the second half. See `docs/film.md`. Done when `dolly film <project> <clip> --judge` ends in a `✓` with no notes.
-3. **Hand it over.** `dolly film <project> <clip>` renders `out/<project>/<clip>-film.mp4` with its sound and judges it; the person directs the film in the Studio (**Direct the film**). Never fake the judge: fix each note in the `film`, then judge again.
+## Launch films
 
-## Writing the scenario
+The launch template keeps `meta` at `viewport: { dpr: 4 }`, `colorScheme: 'dark'`, `slow: 4`; check fails a take without them. Write `film` as the template, from the brief:
 
-- A scenario reaches the product only through `h`. It imports nothing from Dolly; the grammar's numbers are on `h.grammar`.
-- Mark a **beat** (`h.beat`, or the `beat` option of `h.click`, `h.clickButton` and `hand.clickAt`) at every moment the camera cares about, and measure a **box** (`h.box`, `h.boxCss`) for every region it leans in on, where the region ends up.
-- Time the hand so what it lights up lands after the lean has settled: a lean takes `h.grammar.SPRING` (1.2s) and rests `h.grammar.SETTLE` (0.35s) before the change. The first lean cannot start before `h.grammar.ESTABLISH` (0.8s).
-- Use `h.hand({ seed })` for glides, dwells and presses, and give it a fixed seed so a retake repeats.
-- Run the take on through the pull back (`h.until(done + hold + h.grammar.SPRING)`); `meta.tailMs` then holds the finished state.
-- Direct with `direction.shots`. Add `sync` on the first beat whose box visibly changes, so the camera sits on the picture. Reach for `camera(take, tools)` only for a move the shots cannot express.
-- Keep the grammar: establish wide, lean in to 1.35 on a zero-bounce spring, let the change play with the camera still, pull back and hold. The spotlight is the wash alone.
+```js
+export const film = {
+  hook: { on: 'filter', subject: 'chip' },                  // the first small thing that moves
+  features: [{ on: 'open', subject: 'list', detail: { on: 'opened', subject: 'status' } }],  // one to three
+  payoff: { on: 'done', after: 'toast' },                   // the one wide shot, then what it left
+  ending: { copy: 'Wrenly.', tagline: 'Ship the week.', logo: 'app/mark.svg', name: 'Wrenly' },
+};
+```
 
-## A product change
+Each part cuts on a beat and looks at a box the take marked (`h.boxCss(name, await h.boxOf(selector))`). Leave about four seconds between features' presses, so each look has its own take. A hook, a feature or a detail wants a compact subject: a chip, a row, a menu, a status.
 
-1. `dolly list <project>` and pick the clips the change touches.
-2. `dolly record <project> <clip...>`. Old masters are kept in `masters/<project>/.history/`; each camera is rebuilt from the new take.
-3. Re-run `dolly inspect` for any target that moved, fix the scenario, and record again until the take passes.
-4. Check each with `dolly studio <project> <clip> --text`, then hand the person the Studio, render and deliver as in steps 8 and 9 above.
+## Example briefs
 
-## A wrong poster
+| Brief | Cut | Shape |
+| --- | --- | --- |
+| "A demo clip of the settings page: switch to dark mode" | demo | one press, one lean on the settings panel |
+| "Make a launch film of the new filter feature" | launch | hook on the chip, two filters as features, payoff on All |
+| "Teaser for the billing launch, 30 seconds" | launch | hook on the plan toggle, up to three features, payoff on the invoice |
+| "Re-cut the onboarding clips, the form changed" | demo | `dolly list`, then step 5 onward for each clip it shows |
 
-The poster is the clip's last frame (the finished state, held wide) unless the scenario's `meta.poster` names a time. For a lasting fix, set `meta.poster` (seconds on the clip's clock) and `dolly render`. For a one-off, `dolly poster <project> <clip> --at S`. Then `dolly deliver`.
+## Other jobs
 
-## A wrong camera
-
-Change the scenario's `direction` (another box, another beat, a `cut` for a wait) and run `dolly direct <project> <clip>`: no new take needed. A camera the person saved in the Studio is kept by `dolly record` and `dolly direct`; rebuild it with `--redirect` only when they ask, since it discards their direction.
+- **The product changed.** `dolly record <project> <clip...>` (old masters stay in `masters/<project>/.history/`), re-inspect any target that moved, then steps 6 to 8.
+- **A wrong camera.** Change `direction`, then `dolly direct <project> <clip>`: no new take. A camera saved in the Studio is kept; `--redirect` discards it, so only on the person's word.
+- **A wrong poster.** Set `meta.poster` (seconds) and `dolly render`; for a one-off, `dolly poster <project> <clip> --at S`.
 
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
-| a `✕` row in `dolly doctor` | run the `fix:` it prints under that line, then `dolly doctor` again |
-| `nothing answers at <base>` | the product has no start command: start its dev server, or add `start` to `project.json` |
-| `dev server exited` or `did not answer` | read `.dolly/<project>/<project>-server.log`; usually the port is taken or the product does not build |
-| `the product reloaded during the take` | a hot update reset the app: files in the product changed while recording (another session editing it, a formatter, a build). Record once edits have stopped; `--takes 3` gives each clip three tries |
-| `nothing visible on the page ...` or `no visible, enabled button ...` | look at `.dolly/<project>/<clip>-failed.png`, then `dolly inspect` again for the real label or selector |
-| `the sync box "..." never changes` | the box does not cover what changes; measure the region that changes, or sync on another beat |
-| `record a longer tail` | raise `meta.tailMs`, or run the take on longer with `h.until` |
-| `this display's pixel ratio is 1, not 2` | the master will be 1x and leans will be soft; record on a retina display |
-| `... is not installed, or not on your PATH` or `Chrome did not start` | run `dolly doctor` and the fix it prints |
-| `there is no --x flag here` | run `dolly help <command>` for the flags it takes |
+| a `✕` row in `dolly doctor` | run the `fix:` under it, then `dolly doctor` again |
+| `nothing answers at <base>` | start the product, or add `start` to `project.json` |
+| `the product reloaded during the take` | files in the product changed mid-take; record once edits stop, or `--takes 3` |
+| `nothing visible on the page ...` | look at `.dolly/<project>/<clip>-failed.png`, then `dolly inspect` again |
+| `the sync box "..." never changes` | measure a box over what really changes, or sync on another beat |

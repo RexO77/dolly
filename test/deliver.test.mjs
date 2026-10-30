@@ -30,6 +30,16 @@ test('delivery copies new files, leaves identical ones, and keeps differing ones
   assert.equal(readFileSync(join(to, 'changed.mp4'), 'utf8'), 'c');
 });
 
+test('a draft is never delivered, even with --yes', () => {
+  const dir = scratch();
+  const draft = join(dir, 'shop-first-draft.mp4');
+  writeFileSync(draft, 'quick');
+  for (const file of [draft, join(dir, 'shop-first-draft-poster.webp'), join(dir, 'shop-launch-film-draft.mp4')]) {
+    assert.throws(() => deliverFiles([file], join(dir, 'site'), { overwrite: true }), /is a draft, which is never delivered/);
+  }
+  assert.equal(existsSync(join(dir, 'site')), false);
+});
+
 test('a broken JSON file names itself', () => {
   const file = join(scratch(), 'project.json');
   writeFileSync(file, '{ "base": ');
