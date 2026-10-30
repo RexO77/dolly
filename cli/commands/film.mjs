@@ -16,12 +16,18 @@ The shots come from the scenario's \`film\` (the beats to cut on and the
 boxes to look at), written to films/<clip>.film.json, where you can edit
 them; a film saved in the Studio is kept unless --redirect. The film renders
 to out/<clip>-film.mp4 with its poster, then the judge reads every shot.
-Record launch takes with viewport.dpr 4, colorScheme 'dark' and slow 4.`;
+Record launch takes with viewport.dpr 4, colorScheme 'dark' and slow 4.
+
+A draft (--draft) is the same film at half the size, without motion blur or
+grain, several times faster, to check the cut. It goes to
+out/<clip>-film-draft.mp4 beside the final, never replaces it, and is never
+delivered.`;
 export const flags = [
   ['--judge', 'only judge the film: render each shot\'s middle frame and print the notes'],
+  ['--draft', 'render a quick, small draft to <clip>-film-draft.mp4 instead of the final'],
   ['--redirect', 'direct the film again from the scenario, even if it was saved in the Studio'],
 ];
-export const examples = ['dolly film shop shop-launch', 'dolly film shop shop-launch --judge'];
+export const examples = ['dolly film shop shop-launch', 'dolly film shop shop-launch --draft', 'dolly film shop shop-launch --judge'];
 
 const tenths = (s) => `${s.toFixed(1)}s`;
 const percent = (v, digits = 0) => `${(v * 100).toFixed(digits)}%`;
@@ -86,13 +92,14 @@ async function judgeOnly(ui, p, clip, redirect) {
 }
 
 /** Render a film: the spec, a step per shot with the frames to go, the ending, sound and poster, then the judge. */
-async function renderOnly(ui, p, clip, redirect) {
+async function renderOnly(ui, p, clip, redirect, draft) {
   const run = ui.sequence();
   const began = Date.now();
   let frames = 0;
   let shotStart = 0;
   const result = await renderLaunch(p, clip, {
     redirect,
+    draft,
     onProgress(done, total) {
       frames = done;
       run.step?.progress(done, total, { since: began });
@@ -121,6 +128,12 @@ async function renderOnly(ui, p, clip, redirect) {
   return { clip, result, noted: report(ui, { shots: result.shots, frames: result.stills, notes: result.notes }) };
 }
 
+/** The one command to run next: fix what the judge noted, else move on (a judged film renders, a draft or a final goes to the Studio). */
+function next(flags, noted, done, one) {
+  if (noted) return flags.draft ? `dolly check ${one(noted)}` : `dolly studio ${one(noted)}`;
+  return flags.judge ? `dolly film ${one(done[0])}` : `dolly studio ${one(done[0])}`;
+}
+
 export default async function film({ args: [name, ...patterns], flags, project, ui }) {
   const p = await project(name);
   const handle = p.alias ?? p.name;
@@ -133,16 +146,16 @@ export default async function film({ args: [name, ...patterns], flags, project, 
     ui.line(ui.code(`${p.name} has no clip with a film yet: export \`film\` from a scenario (see docs/film.md)`));
     return;
   }
-  const done = await eachClip(ui, clips, (clip) => (flags.judge ? judgeOnly(ui, p, clip, flags.redirect) : renderOnly(ui, p, clip, flags.redirect)));
+  const done = await eachClip(ui, clips, (clip) => (flags.judge ? judgeOnly(ui, p, clip, flags.redirect) : renderOnly(ui, p, clip, flags.redirect, Boolean(flags.draft))));
   if (!done.length) return;
   const noted = done.find((d) => d.noted);
   const one = (d) => `${handle} ${d.clip.name}`;
   ui.summary([
     ['made', done.filter((d) => d.result).flatMap(({ result }) => [
       fileRow(ui, p, result.out, [seconds(result.duration), `${result.frames} frames`]),
-      fileRow(ui, p, result.poster),
+      ...(result.poster ? [fileRow(ui, p, result.poster)] : []),
     ])],
     ['took', ui.took()],
-    ['next', noted ? `dolly studio ${one(noted)}` : flags.judge ? `dolly film ${one(done[0])}` : `dolly studio ${one(done[0])}`],
+    ['next', next(flags, noted, done, one)],
   ]);
 }

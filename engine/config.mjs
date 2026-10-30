@@ -131,11 +131,13 @@ const META = {
  * A clip: its scenario module (`setup`, the take, `direction` or `camera`
  * for its demo, `film` for its launch film),
  * its meta resolved against the project, and the paths of its master, take
- * file, camera file, render and poster. A clip with only a master loads too.
+ * file, camera file, render and poster, its launch film's, and their
+ * drafts'. A clip with only a master loads too.
  * @param {Awaited<ReturnType<typeof loadProject>>} project
  * @param {string} name
  */
 export async function loadClip(project, name) {
+  if (name.endsWith('-draft')) throw new Error(`a clip cannot be called "${name}": names ending in -draft are kept for draft renders; rename its scenario`);
   const file = join(project.paths.scenarios, `${name}.mjs`);
   const mod = existsSync(file) ? await import(pathToFileURL(file).href) : {};
   const meta = { ...META, ...mod.meta };
@@ -159,6 +161,10 @@ export async function loadClip(project, name) {
       film: join(project.paths.films, `${name}.film.json`),
       launch: join(project.paths.out, `${name}-film.mp4`),
       launchPoster: join(project.paths.out, `${name}-film-poster.webp`),
+      /* Drafts render beside the finals, under names deliver refuses. */
+      draft: join(project.paths.out, `${name}-draft.mp4`),
+      draftPoster: join(project.paths.out, `${name}-draft-poster.webp`),
+      launchDraft: join(project.paths.out, `${name}-film-draft.mp4`),
     },
   };
 }

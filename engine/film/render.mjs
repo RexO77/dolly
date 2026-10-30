@@ -72,7 +72,7 @@ function task(shot, take, frame, t, opts) {
   const views = shutter(shot, t, opts, opts.width, opts.height);
   const crop = visibleCrop(views, take, opts.width, opts.height);
   return {
-    src: cropOf(frame, width * dpr, crop).buffer,
+    src: cropOf(frame, Math.round(width * dpr), crop).buffer,
     cw: crop.w,
     ch: crop.h,
     plane: { dpr, w: width, h: height, ox: crop.x, oy: crop.y },
@@ -89,23 +89,27 @@ function task(shot, take, frame, t, opts) {
  *   ending    the ending to set ({copy, tagline?, logo?, name?}); film.ending when absent
  *   onProgress(done, total)   frames of the shots written, of all of them
  *   onStep(name, detail)      'shot' {index, shots, shot} as each shot starts, then 'ending' and 'sound'
+ * and any of FILM's settings over the grammar's (a draft passes DRAFT's).
  * Returns {frames, duration, shots}.
  */
 export async function renderFilm({ film, takes, masters, out, onProgress, onStep, ...overrides }) {
   const opts = { ...FILM, ...film.output, ...overrides };
   const shots = resolveShots(film, takes);
   const fps = opts.fps;
+  /* Decoded at a share of its pixels, a master is a take recorded at a lower pixel ratio. */
+  const decode = opts.decode ?? 1;
+  const planes = Object.fromEntries(Object.entries(takes).map(([name, t]) => [name, decode === 1 ? t : { ...t, viewport: { ...t.viewport, dpr: t.viewport.dpr * decode } }]));
   const total = shots.reduce((n, s) => n + Math.round(s.length * fps), 0);
   const pool = new WorkerPool(Math.max(1, Math.min(availableParallelism() - 1, 10)), new URL('./worker.mjs', import.meta.url));
   /* Rendered beside the film it replaces and moved into place only when whole, picture and sound. */
   const partial = partialOf(out);
-  const enc = await encoder(partial, { width: opts.width, height: opts.height, fps, crf: opts.crf, preset: 'slow', filter: opts.grain ? `noise=c0s=${opts.grain}:c0f=t` : undefined });
+  const enc = await encoder(partial, { width: opts.width, height: opts.height, fps, crf: opts.crf, preset: opts.preset, filter: opts.grain ? `noise=c0s=${opts.grain}:c0f=t` : undefined });
   let written = 0;
   let last = null;
   try {
     for (const shot of shots) {
       onStep?.('shot', { index: shot.index, shots: shots.length, shot });
-      const take = takes[shot.take];
+      const take = planes[shot.take];
       const n = Math.round(shot.length * fps);
       const mfps = take.master.fps;
       const start = Math.max(0, shot.from - 0.1);
@@ -126,7 +130,7 @@ export async function renderFilm({ film, takes, masters, out, onProgress, onStep
         }
       };
       const { width, height, dpr } = take.viewport;
-      await decodeFrames(masters[shot.take], { width: width * dpr, height: height * dpr, start, end: shot.length + 0.4 }, async (frame, i) => {
+      await decodeFrames(masters[shot.take], { width: Math.round(width * dpr), height: Math.round(height * dpr), scale: decode !== 1, start, end: shot.length + 0.4 }, async (frame, i) => {
         while (dispatched < n && want[dispatched] <= i) {
           const job = pool.run(`${shot.index}:${dispatched}`, task(shot, take, frame, dispatched / fps, opts));
           results[dispatched] = job;
