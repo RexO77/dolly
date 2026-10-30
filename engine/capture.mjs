@@ -65,12 +65,14 @@ export function stitch({ frames, endAt }, dir, out, { fps = 30, crf = 14, x264 =
     /* A slow-motion take plays back `slow` times faster: its frames hold that much less. */
     const hold = Math.max(0.001, (i + 1 < frames.length ? frames[i + 1].ts - f.ts : Math.max(0.05, (endAt - f.at) / 1000)) / slow);
     total += hold;
-    lines.push(`file '${f.file}'`, `duration ${hold.toFixed(4)}`);
+    /* An image's clock ticks 25 times a second unless told otherwise, which
+       would round every frame onto a 40ms grid and drop those in between. */
+    lines.push(`file '${f.file}'`, 'option framerate 1000', `duration ${hold.toFixed(4)}`);
   });
   /* The concat demuxer needs the last file listed twice for its duration to
      count, and then plays that repeat for as long again; `-t` cuts the clip
      at its true length, so the final still holds for the tail and no longer. */
-  lines.push(`file '${frames[frames.length - 1].file}'`);
+  lines.push(`file '${frames[frames.length - 1].file}'`, 'option framerate 1000');
   writeFileSync(join(dir, 'list.ffconcat'), lines.join('\n'));
   ffmpeg(['-f', 'concat', '-safe', '0', '-i', join(dir, 'list.ffconcat'), '-t', total.toFixed(3),
     '-vf', `fps=${fps},format=yuv420p`, '-c:v', 'libx264', '-preset', x264, '-crf', String(crf), '-an', out]);
