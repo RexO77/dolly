@@ -52,12 +52,12 @@ export const SHOT = { accent: 2.4, look: 3.2, payoff: 3.6, lead: 0.6 };
 
 /**
  * The launch film template: a hook, up to three features, a wide payoff and
- * what it left, then the ending, about 30 to 60 seconds in all. Each part's
+ * what it left, then the ending, 30 to about 40 seconds in all. Each part's
  * length in seconds: a feature's look stretches within `look` toward the
  * shortest film, `detail` is the accent on what a feature changed, `after`
  * cuts in `afterDelay` past the payoff's beat, once the result has landed.
  */
-export const TEMPLATE = { features: 3, total: [30, 60], hook: 2.4, look: [4, 6], detail: 2.6, payoff: 4, after: 2.8, afterDelay: 1.2 };
+export const TEMPLATE = { features: 3, shortest: 30, hook: 2.4, look: [4, 6], detail: 2.6, payoff: 4, after: 2.8, afterDelay: 1.2 };
 
 /**
  * A draft: the same film, quick to make and small, to check a cut before the

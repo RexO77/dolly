@@ -60,7 +60,7 @@ export function expandTemplate(plan) {
     + (after ? TEMPLATE.after : 0)
     + endingLength();
   const [lo, hi] = TEMPLATE.look;
-  const look = r2(Math.min(hi, Math.max(lo, (TEMPLATE.total[0] - fixed) / features.length)));
+  const look = r2(Math.min(hi, Math.max(lo, (TEMPLATE.shortest - fixed) / features.length)));
 
   const shots = [{ part: 'hook', on: hook.on, subject: hook.subject, length: TEMPLATE.hook, ...own(hook) }];
   features.forEach((f, i) => {

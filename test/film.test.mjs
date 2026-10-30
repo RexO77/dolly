@@ -83,7 +83,7 @@ test('the template expands a hook, features and a payoff into shots, in that ord
   /* The looks stretch toward the shortest film, and never past the longest look. */
   const total = shots.reduce((t, s) => t + s.length, 0) + endingLength();
   assert.ok(shots[1].length >= TEMPLATE.look[0] && shots[1].length <= TEMPLATE.look[1]);
-  assert.ok(total >= TEMPLATE.total[0] - 1e-9 || shots[1].length === TEMPLATE.look[1], `${total}s`);
+  assert.ok(total >= TEMPLATE.shortest - 1e-9 || shots[1].length === TEMPLATE.look[1], `${total}s`);
 });
 
 test('the template names what is missing, and holds a film to three features', () => {
