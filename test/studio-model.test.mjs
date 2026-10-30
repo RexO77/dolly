@@ -1,7 +1,8 @@
 /* The Studio's model: clip stages, shot verbs, fixes and framing, without a browser. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Clip, SPRING, SETTLE, LEAN_Z, ESTABLISH, shotTitle } from '../studio/src/model/clip.js';
+import { Clip, SPRING, SETTLE, LEAN_Z, ESTABLISH, CLOSENESS, shotTitle, closenessOf, paceOf } from '../studio/src/model/clip.js';
+import { cameraAt } from '../engine/camera/math.mjs';
 import { stageOf, summaryOf, clipLength, command } from '../studio/src/model/project.js';
 
 const W = 2880;
@@ -218,4 +219,85 @@ test('a take recorded only for a launch film leads with its film', () => {
   assert.deepEqual([stageOf(project, launch).label, stageOf(project, launch).next.kind], ['Launch take', 'film']);
   const made = summary({ master: true, take: true, directs: false }, { film: { rendered: 1 } });
   assert.equal(stageOf(project, made).next.label, 'Open the film');
+});
+
+test('closeness and pace read as names, and anything else as custom', () => {
+  assert.equal(CLOSENESS.close, LEAN_Z, 'Close is the grammar’s lean');
+  assert.ok(CLOSENESS.subtle > 1 && CLOSENESS.subtle < LEAN_Z && CLOSENESS.tight > LEAN_Z && CLOSENESS.tight < LEAN_Z * 1.1, 'Tight stays short of the past-the-lean warning');
+  assert.equal(closenessOf({ t: 0, wide: true }), null);
+  assert.equal(closenessOf({ t: 0, focus: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 } }), 'close', 'a box with no z leans at the grammar zoom');
+  assert.equal(closenessOf({ t: 0, cx: 0.5, cy: 0.5, z: CLOSENESS.tight }), 'tight');
+  assert.equal(closenessOf({ t: 0, cx: 0.5, cy: 0.5, z: 1.385 }), 'custom');
+  assert.equal(paceOf({ t: 0, wide: true }), 'snappy', 'no ease is the spring');
+  assert.equal(paceOf({ t: 0, wide: true, ease: 'smooth' }), 'gentle');
+  assert.equal(paceOf({ t: 0, wide: true, transition: { type: 'easing', ease: [0.3, 0, 0.2, 1] } }), 'custom');
+});
+
+test('an old camera with a zoom and a curve of its own loads as custom and moves exactly as saved', () => {
+  const keys = [
+    { t: 0, wide: true }, { t: 1, wide: true },
+    { t: 2.2, cx: 0.36, cy: 0.36, z: 1.385, transition: { type: 'easing', ease: [0.3, 0.05, 0.2, 1] } }, { t: 6, cx: 0.36, cy: 0.36, z: 1.385 },
+    { t: 7.2, wide: true }, { t: 10, wide: true },
+  ];
+  const c = clip(keys.map((k) => ({ ...k })));
+  const lean = c.shots[1];
+  assert.equal(c.closeness(lean), 'custom');
+  assert.equal(c.pace(lean), 'custom');
+  assert.equal(c.dirty, false, 'opening it changes nothing');
+  for (let t = 0; t <= 10; t += 0.1) assert.deepEqual(c.view(t), cameraAt(keys, t), `the same view at ${t.toFixed(1)}s`);
+});
+
+test('picking a closeness or a pace sets the shot and the hold it lands in', () => {
+  const c = walk();
+  const lean = c.shots[1];
+  c.setCloseness(lean, 'tight');
+  assert.equal(c.closeness(c.shots[1]), 'tight');
+  assert.equal(c.shots[2].z, CLOSENESS.tight, 'the hold after it is as close');
+  assert.deepEqual(c.view(4).slice(0, 2), [0.36, 0.36], 'it leans on the same spot');
+  c.setPace(lean, 'gentle');
+  assert.equal(c.pace(c.shots[1]), 'gentle');
+  assert.equal(c.key(lean.id).ease, 'smooth');
+  c.setPace(lean, 'snappy');
+  assert.equal(c.key(lean.id).ease, undefined, 'snappy is the default spring, written as nothing');
+  c.setCloseness(c.shots[0], 'tight');
+  assert.equal(c.shots[0].target.kind, 'wide', 'a wide shot has nothing to lean on');
+});
+
+test('a box keeps its closeness, and Close on a box is the grammar default', () => {
+  const c = walk();
+  c.frameOnBox(c.shots[1], 'trail');
+  c.setCloseness(c.shots[1], 'subtle');
+  assert.equal(c.key(c.shots[1].id).z, CLOSENESS.subtle);
+  c.setCloseness(c.shots[1], 'close');
+  assert.equal(c.key(c.shots[1].id).z, undefined);
+  assert.equal(c.closeness(c.shots[1]), 'close');
+});
+
+test('a wash switches on and off for a close shot, and keeps to it when the shot moves', () => {
+  const c = walk();
+  const lean = c.shots[1];
+  assert.equal(c.washOf(lean), -1);
+  c.washShot(lean, true);
+  const spot = c.spec.spots[0];
+  assert.equal(spot.in, +(2.2 - 0.15).toFixed(3), 'it fades in as the lean settles');
+  assert.equal(spot.out, 6, 'and out as the camera pulls back');
+  assert.equal(c.washOf(c.shots[2]), 0, 'the hold close shares its lean’s wash');
+  c.shiftShot(c.shots[1], -0.5);
+  assert.equal(c.spec.spots[0].in, +(1.7 - 0.15).toFixed(3), 'retimed with its shot');
+  c.frameOnBox(c.shots[1], 'trail');
+  assert.equal(c.spec.spots[0].x, 0.29, 'and onto its new subject');
+  c.washShot(c.shots[2], false);
+  assert.equal(c.spec.spots.length, 0);
+  assert.equal(c.washOf(c.shots[0]), -1, 'a wide shot has none');
+});
+
+test('a wash no shot owns is kept, and said to be stray', () => {
+  const c = walk();
+  c.spec.spots.push({ x: 0.1, y: 0.1, w: 0.2, h: 0.2, in: 0.2, out: 0.8 });
+  assert.deepEqual(c.strayWashes, [0]);
+  c.setKeyTime(c.shots[1].id, 2.4);
+  assert.equal(c.spec.spots[0].in, 0.2, 'a camera edit leaves it be');
+  c.washShot(c.shots[1], true);
+  c.removeStrayWashes();
+  assert.deepEqual(c.spec.spots.map((s) => s.in), [2.25], 'only the stray goes');
 });

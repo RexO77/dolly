@@ -35,6 +35,7 @@ export class Film {
     this.version = 0;
     this.notes = null;
     this.rendering = null;
+    this.liveBase = null;
     this.stillUrls = new Map();
   }
 
@@ -79,12 +80,25 @@ export class Film {
     return Object.entries(this.take.beats ?? {}).map(([label, t]) => ({ label, t })).sort((a, b) => a.t - b.t);
   }
 
-  /** Change the film; one undo step per edit. The judge's notes no longer hold. */
-  edit(mutate) {
-    this.undoStack.push(copy(this.spec));
-    this.redoStack = [];
+  /** Change the film; one undo step per edit, and a `live` drag is one step until `settle()`. The judge's notes no longer hold. */
+  edit(mutate, { live = false } = {}) {
+    if (live) this.liveBase ??= copy(this.spec);
+    else {
+      this.undoStack.push(copy(this.spec));
+      this.redoStack = [];
+    }
     mutate(this.spec);
     this.notes = null;
+    this.emit();
+  }
+
+  settle() {
+    if (!this.liveBase) return;
+    if (JSON.stringify(this.liveBase) !== JSON.stringify(this.spec)) {
+      this.undoStack.push(this.liveBase);
+      this.redoStack = [];
+    }
+    this.liveBase = null;
     this.emit();
   }
 
@@ -105,14 +119,14 @@ export class Film {
   }
 
   /** Set fields of shot `i`. `undefined` removes one, so the grammar decides it again. */
-  setShot(i, patch) {
+  setShot(i, patch, opts) {
     this.edit((f) => {
       const s = f.shots[i];
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) delete s[k];
         else s[k] = typeof v === 'number' ? r2(v) : v;
       }
-    });
+    }, opts);
   }
 
   /** Cut shot `i` in on a beat, a moment before it so the action starts just after the cut. */

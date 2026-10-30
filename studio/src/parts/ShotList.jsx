@@ -1,7 +1,7 @@
 /**
  * The shot list: the clip as numbered shots, each with the frame it shows.
  * Above them, the two verbs that add a move at the playhead and any note
- * about the clip as a whole; below them, the washes.
+ * about the clip as a whole; below them, the frame.
  */
 import { useEffect, useState } from 'react';
 import { thumbnails } from '../model/picture.js';
@@ -9,7 +9,6 @@ import { useVersion, useTime, fmt } from '../hooks.js';
 import { Button } from '../ui/controls.jsx';
 import { Notes } from './Notes.jsx';
 import { ShotRow } from './ShotRow.jsx';
-import { Washes } from './Washes.jsx';
 import { FrameSection } from './FrameSection.jsx';
 
 /** The moment each shot's thumbnail shows: a little into a hold, the landing of a move. */
@@ -41,6 +40,7 @@ export function ShotList({ clip, transport, selectedId, onSelect, onFrame, onSay
   const firstBox = Object.keys(clip.boxes)[0];
   const add = (move) => move && onSelect(move.id);
   const general = notes.filter((n) => !n.shot);
+  const strays = clip.strayWashes;
 
   return (
     <section className="list" aria-label="Shots">
@@ -81,7 +81,12 @@ export function ShotList({ clip, transport, selectedId, onSelect, onFrame, onSay
           />
         ))}
       </ol>
-      <Washes clip={clip} transport={transport} />
+      {strays.length > 0 && (
+        <p className="strays">
+          {strays.length === 1 ? 'A wash sits outside any close shot.' : `${strays.length} washes sit outside any close shot.`}
+          <button type="button" className="link" onClick={() => clip.removeStrayWashes()}>Remove</button>
+        </p>
+      )}
       <FrameSection clip={clip} />
     </section>
   );
