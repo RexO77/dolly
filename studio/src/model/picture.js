@@ -42,7 +42,26 @@ export class Transport {
     video.playsInline = true;
     video.preload = 'auto';
     video.src = masterUrl(clip);
-    this.ready = new Promise((resolve) => video.addEventListener('loadeddata', resolve, { once: true }));
+    /* Whenever the video has a frame to show, say so: a picture drawn before then is empty, and must draw again. */
+    this.ready = new Promise((resolve) => {
+      this.onData = () => {
+        if (video.readyState < 2) return;
+        this.frame += 1;
+        this.emit();
+        resolve();
+      };
+    });
+    video.addEventListener('loadeddata', this.onData);
+    video.addEventListener('canplay', this.onData);
+    /* Safari, and a tab in the background, may hold back a detached video's data until it plays. If no frame has come, play it muted for a moment and stop, so there is one to draw before anyone presses play. */
+    this.prime = setTimeout(() => {
+      if (video.readyState >= 2 || this.playing) return;
+      video.play().then(() => {
+        if (this.playing) return;
+        video.pause();
+        this.seek(this.t);
+      }, () => {});
+    }, 500);
     this.onSeeked = () => {
       this.seeking = false;
       if (this.pending !== null) {
@@ -163,8 +182,11 @@ export class Transport {
 
   destroy() {
     this.pause();
+    clearTimeout(this.prime);
     this.listeners.clear();
     this.video.removeEventListener('seeked', this.onSeeked);
+    this.video.removeEventListener('loadeddata', this.onData);
+    this.video.removeEventListener('canplay', this.onData);
     this.video.removeAttribute('src');
     this.video.load();
     if (this.fade) {
