@@ -114,7 +114,7 @@ export class WorkerPool {
  *   onProgress     called with (framesWritten, totalFrames)
  */
 export async function render({ master, spec, out, width = 1920, size, crf = 20, x264 = 'slow', css = 2, poster, onProgress }) {
-  requireTools('ffmpeg', 'ffprobe', ...(poster ? ['cwebp'] : []));
+  requireTools('ffmpeg', 'ffprobe', ...(poster ? ['webp'] : []));
   spec = normalizeSpec(spec);
   const { errors, warnings } = checkSpec(spec);
   if (errors.length) throw new Error(`the camera spec has errors: ${errors.join('; ')}`);
@@ -218,7 +218,7 @@ export async function renderStill({ master, spec, t, width = 1920, size, css = 2
 
 /** A poster from one moment of the clip (seconds on its clock), without rendering the clip. */
 export async function renderPoster({ master, spec, t, width, size, css, poster }) {
-  requireTools('ffmpeg', 'ffprobe', 'cwebp');
+  requireTools('ffmpeg', 'ffprobe', 'webp');
   const still = await renderStill({ master, spec, t, width, size, css });
   mkdirSync(dirname(poster.path), { recursive: true });
   writePoster(still.frame, still.width, still.height, poster);

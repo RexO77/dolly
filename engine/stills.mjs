@@ -76,7 +76,7 @@ async function shoot(page, project, stills, shot, { url, query, frameDir }) {
  * byte-identical.
  */
 export async function shootStills(project, { filter, query = {}, log = console.log } = {}) {
-  requireTools('cwebp');
+  requireTools('webp');
   const loaded = await loadStills(project);
   const shots = pick(loaded.shots, filter);
   const viewport = { width: project.viewport.width, height: project.viewport.height, ...loaded.viewport };
