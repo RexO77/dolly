@@ -4,13 +4,13 @@
  * maths comes from the engine, the same modules the renderer runs, so what
  * the Studio shows is what renders.
  */
-import { cameraAt, resolve, normalizeSpec, checkSpec } from '../../../engine/camera/math.mjs';
-import { LEAN_Z, SPRING, SETTLE, ESTABLISH, SPRING_CURVE, SMOOTH_CURVE } from '../../../engine/camera/grammar.mjs';
+import { cameraAt, resolve, normalizeSpec, checkSpec, viewBox } from '../../../engine/camera/math.mjs';
+import { LEAN_Z, SPRING, SETTLE, ESTABLISH, CLOSENESS, PACE, FOCUS_FILL, SPOT_LEAD, SPOT_FADE } from '../../../engine/camera/grammar.mjs';
 import { segments, directorsNotes, boxName } from '../../../engine/storyboard.mjs';
 import { resolveFrame } from '../../../engine/camera/card.mjs';
 import { clipLength } from './project.js';
 
-export { LEAN_Z, SPRING, SETTLE, ESTABLISH, SPRING_CURVE, SMOOTH_CURVE, resolve, boxName };
+export { LEAN_Z, SPRING, SETTLE, ESTABLISH, CLOSENESS, PACE, resolve, boxName };
 
 export const r3 = (n) => Math.round(n * 1000) / 1000;
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
@@ -23,6 +23,29 @@ const carry = (k) => ({
   ...(k.transition ? { transition: k.transition } : {}),
   ...(k.ease ? { ease: k.ease } : {}),
 });
+
+const rect = ({ x, y, w, h }) => ({ x, y, w, h });
+const sameRect = (a, b) => ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) < 1e-4);
+/** A wash belongs to the close stretch it starts in, or just before (it fades in on the move). */
+const owns = (span, spot) => spot.in >= span.t0 - 0.3 && spot.in < span.t1;
+
+/**
+ * How close a keyframe asks to go, by name: 'subtle', 'close' or 'tight'
+ * (CLOSENESS), 'custom' for any other zoom, null when it is wide. A focus
+ * rect with no `z` leans at LEAN_Z, which is Close.
+ */
+export function closenessOf(k) {
+  if (!k || k.wide) return null;
+  const z = k.focus ? k.z ?? LEAN_Z : k.z;
+  if (!k.focus && z <= 1.0005) return null;
+  return Object.keys(CLOSENESS).find((name) => Math.abs(CLOSENESS[name] - z) < 0.002) ?? 'custom';
+}
+
+/** How the move onto a keyframe travels, by name: 'snappy' or 'gentle' (PACE), 'custom' for a shaped curve or a bouncy spring. */
+export function paceOf(k) {
+  if (!k || k.transition) return 'custom';
+  return Object.keys(PACE).find((name) => PACE[name] === (k.ease ?? 'spring')) ?? 'custom';
+}
 
 /** How much activity counts as the product changing. */
 export const CHANGING = 0.35;
@@ -180,12 +203,18 @@ export class Clip {
     return this.spec.camera.findIndex((k) => k.id === id);
   }
 
-  /** The curve a keyframe arrives on, as a name and a cubic Bezier to draw. */
-  curve(id) {
-    const k = this.spec.camera[this.keyIndex(id)];
-    if (k?.transition?.type === 'easing') return { name: 'custom', ease: k.transition.ease };
-    if (k?.ease === 'smooth') return { name: 'smooth', ease: SMOOTH_CURVE };
-    return { name: 'spring', ease: SPRING_CURVE };
+  key(id) {
+    return this.spec.camera[this.keyIndex(id)];
+  }
+
+  /** How close a shot frames its subject, by name (closenessOf), or null for a wide shot. */
+  closeness(shot) {
+    return closenessOf(this.key(shot.id));
+  }
+
+  /** How a move travels, by name (paceOf). */
+  pace(shot) {
+    return paceOf(this.key(shot.id));
   }
 
   activityAt(t) {
@@ -209,16 +238,19 @@ export class Clip {
    * Every change goes through here. A `live` change (a drag in progress)
    * is one undo step from its first frame until `settle()`.
    */
-  edit(mutate, { live = false, tidy = false } = {}) {
+  edit(mutate, { live = false, tidy = false, follow = true } = {}) {
     const before = JSON.stringify(this.spec);
     if (live) this.liveBase ??= before;
     else {
       this.undoStack.push(before);
       this.redoStack = [];
     }
+    /* A wash keeps to its shot: a camera edit that moves or reframes the shot takes its wash along. */
+    const ties = follow ? this.washTies() : [];
     mutate(this.spec);
     this.spec.camera = this.spec.camera.map(withId).sort((a, b) => a.t - b.t);
     if (tidy) this.tidy();
+    this.retie(ties);
     this.emit();
   }
 
@@ -296,14 +328,16 @@ export class Clip {
 
   /* ── Framing ── */
 
+  /** The keyframes that frame a shot: both ends of a hold; the landing of a move, and the end of the hold after it. */
+  framedBy(shot) {
+    if (shot.kind === 'hold') return [shot.id, shot.fromId];
+    const next = this.shots.find((s) => s.fromId === shot.id && s.kind === 'hold');
+    return next ? [shot.id, next.id] : [shot.id];
+  }
+
   /** Frame a shot: a hold keeps both ends on the view; a move lands on it, and so does the hold after it. */
   frameShot(shot, view, opts) {
-    const ids = [shot.id];
-    if (shot.kind === 'hold') ids.push(shot.fromId);
-    else {
-      const next = this.shots.find((s) => s.fromId === shot.id && s.kind === 'hold');
-      if (next) ids.push(next.id);
-    }
+    const ids = this.framedBy(shot);
     const [cx, cy, z] = view;
     this.edit((s) => {
       for (const id of ids) {
@@ -315,31 +349,45 @@ export class Clip {
     }, opts);
   }
 
-  /** Lean a shot on a box the take measured, at the grammar's zoom. */
+  /** Lean a shot on a box the take measured. A Subtle or Tight shot stays so; anything else leans at the grammar's zoom. */
   frameOnBox(shot, name) {
     const box = this.boxes[name];
     if (!box) return;
-    const ids = [shot.id];
-    const next = this.shots.find((s) => s.fromId === shot.id && s.kind === 'hold');
-    if (shot.kind === 'hold') ids.push(shot.fromId);
-    else if (next) ids.push(next.id);
+    const ids = this.framedBy(shot);
+    const near = this.closeness(shot);
+    const keep = near === 'subtle' || near === 'tight' ? { z: CLOSENESS[near] } : {};
     this.edit((s) => {
       for (const id of ids) {
         const i = s.camera.findIndex((k) => k.id === id);
         const k = s.camera[i];
-        s.camera[i] = { t: k.t, id: k.id, focus: { ...box }, ...carry(k) };
+        s.camera[i] = { t: k.t, id: k.id, focus: { ...box }, ...keep, ...carry(k) };
       }
     });
   }
 
-  setCurve(id, ease, opts) {
+  /** Set how close a shot goes, by name (CLOSENESS), on the spot it frames now. A wide shot has nothing to lean on. */
+  setCloseness(shot, name) {
+    const z = CLOSENESS[name];
+    if (!z || !this.closeness(shot)) return;
+    const ids = this.framedBy(shot);
     this.edit((s) => {
-      const k = s.camera.find((x) => x.id === id);
+      for (const k of s.camera) {
+        if (!ids.includes(k.id) || k.wide) continue;
+        if (k.focus && z === LEAN_Z) delete k.z;
+        else k.z = z;
+      }
+    });
+  }
+
+  /** Set how a move travels, by name (PACE). Snappy is the spring every keyframe moves on unless told otherwise. */
+  setPace(shot, name) {
+    if (!PACE[name] || shot.kind === 'hold') return;
+    this.edit((s) => {
+      const k = s.camera.find((x) => x.id === shot.id);
       delete k.ease;
       delete k.transition;
-      if (ease === 'smooth') k.ease = 'smooth';
-      else if (Array.isArray(ease)) k.transition = { type: 'easing', ease: ease.map(r3) };
-    }, opts);
+      if (PACE[name] !== 'spring') k.ease = PACE[name];
+    });
   }
 
   /* ── Verbs ── */
@@ -409,26 +457,91 @@ export class Clip {
 
   /* ── Washes ── */
 
-  addWash(t, name) {
-    const rect = (name && this.boxes[name]) ?? Object.values(this.boxes)[0] ?? { x: 0.3, y: 0.3, w: 0.4, h: 0.3 };
-    this.edit((s) => s.spots.push({ ...rect, in: r3(t), out: r3(Math.min(this.length, t + 2)), fade: 0.45 }));
-    return this.spec.spots.length - 1;
+  /**
+   * Where a close shot is on its subject: from the move onto it to the end
+   * of the hold there, the moment it settles, and the keyframe it lands on
+   * (the id that ties a wash to it). Null for a wide shot.
+   */
+  closeSpan(shot, shots = this.shots) {
+    if (!shot || shot.target.kind === 'wide') return null;
+    const move = shot.kind === 'hold' ? shots.find((s) => s.id === shot.fromId && s.kind !== 'hold') : shot;
+    const hold = shot.kind === 'hold' ? shot : shots.find((s) => s.fromId === shot.id && s.kind === 'hold');
+    const land = move ? move.id : shot.fromId;
+    return { land, t0: move ? move.t0 : shot.t0, settled: move ? move.t1 : shot.t0, t1: hold ? hold.t1 : shot.t1, subject: this.subjectOf(land) };
   }
 
-  setWash(i, patch, opts) {
+  /** What a wash leaves clear for a keyframe: its box, or for a frame of its own, the middle of what it shows, as a box would sit in it. */
+  subjectOf(id) {
+    const k = this.key(id);
+    if (k.focus) return rect(k.focus);
+    const { master, output } = this.info;
+    const v = viewBox(master.width, master.height, output.width, output.height, resolve(k));
+    const w = (v.vw / master.width) * FOCUS_FILL;
+    const h = (v.vh / master.height) * FOCUS_FILL;
+    const r4 = (n) => Math.round(n * 10000) / 10000;
+    return { x: r4(v.x0 / master.width + (v.vw / master.width - w) / 2), y: r4(v.y0 / master.height + (v.vh / master.height - h) / 2), w: r4(w), h: r4(h) };
+  }
+
+  /** Every close stretch of the clip once, by the keyframe it lands on. */
+  closeSpans() {
+    const shots = this.shots;
+    const spans = new Map();
+    for (const shot of shots) {
+      const span = this.closeSpan(shot, shots);
+      if (span && !spans.has(span.land)) spans.set(span.land, span);
+    }
+    return spans;
+  }
+
+  /** The index of a shot's wash, or -1. */
+  washOf(shot) {
+    const span = this.closeSpan(shot);
+    return span ? this.spec.spots.findIndex((spot) => owns(span, spot)) : -1;
+  }
+
+  /** Washes no close shot owns: still drawn, but with no shot to switch them off from. */
+  get strayWashes() {
+    const spans = [...this.closeSpans().values()];
+    return this.spec.spots.map((spot, i) => (spans.some((span) => owns(span, spot)) ? -1 : i)).filter((i) => i >= 0);
+  }
+
+  /** Light a close shot's subject while it holds, the grammar's way, or take its wash away. */
+  washShot(shot, on) {
+    const span = this.closeSpan(shot);
+    if (!span) return;
     this.edit((s) => {
-      Object.assign(s.spots[i], patch);
-      for (const [k, v] of Object.entries(patch)) if (v === undefined) delete s.spots[i][k];
-    }, opts);
-  }
-
-  washOnBox(i, name) {
-    const box = this.boxes[name];
-    if (box) this.setWash(i, { ...box });
+      s.spots = s.spots.filter((spot) => !owns(span, spot));
+      if (on) s.spots.push({ ...span.subject, in: r3(Math.max(0, span.settled - SPOT_LEAD)), out: r3(span.t1), fade: SPOT_FADE });
+      s.spots.sort((a, b) => a.in - b.in);
+    }, { follow: false });
   }
 
   removeWash(i) {
-    this.edit((s) => s.spots.splice(i, 1));
+    this.edit((s) => s.spots.splice(i, 1), { follow: false });
+  }
+
+  /** Before a camera edit: the close stretch each wash belongs to, and where that stretch was. */
+  washTies() {
+    if (!this.spec.spots.length) return [];
+    const spans = [...this.closeSpans().values()];
+    return this.spec.spots.flatMap((spot, i) => {
+      const span = spans.find((sp) => owns(sp, spot));
+      return span ? [{ i, ...span, exact: sameRect(spot, span.subject) }] : [];
+    });
+  }
+
+  /** After it: move each wash as far as its stretch moved, and onto the new subject if it was clearing the old one. */
+  retie(ties) {
+    if (!ties.length) return;
+    const spans = this.closeSpans();
+    for (const tie of ties) {
+      const span = spans.get(tie.land);
+      const spot = this.spec.spots[tie.i];
+      if (!span || !spot) continue;
+      spot.in = r3(Math.max(0, spot.in + span.settled - tie.settled));
+      if (spot.out !== undefined) spot.out = r3(spot.out + span.t1 - tie.t1);
+      if (tie.exact && !sameRect(span.subject, tie.subject)) Object.assign(spot, span.subject);
+    }
   }
 
   /* ── Notes, each with a fix where one is clear ── */
