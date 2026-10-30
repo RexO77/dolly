@@ -164,6 +164,22 @@ function shop() {
   return [ws, project];
 }
 
+test('init --launch and --demo add a scenario to a project from the templates, once', () => {
+  const [ws, project] = shop();
+  const r = dolly(ws, 'init', 'shop', '--launch', 'shop-launch');
+  assert.equal(r.code, 0, r.err);
+  const launch = readFileSync(join(project, 'scenarios', 'shop-launch.mjs'), 'utf8');
+  assert.match(launch, /viewport: \{ dpr: 4 \}/);
+  assert.match(launch, /colorScheme: 'dark'/);
+  assert.match(launch, /slow: 4/);
+  assert.match(launch, /hook: \{ on: 'hook', subject: 'hook' \}/);
+  assert.match(r.out, /dolly film shop shop-launch --draft/);
+  assert.equal(dolly(ws, 'init', 'shop', '--demo', 'shop-first').code, 0);
+  assert.match(readFileSync(join(project, 'scenarios', 'shop-first.mjs'), 'utf8'), /export const direction/);
+  assert.match(dolly(ws, 'init', 'shop', '--launch', 'shop-launch').err, /already exists/);
+  assert.match(dolly(ws, 'init', 'shop', '--demo', 'shop-draft').err, /cannot be a clip name/);
+});
+
 test('check fails a clip that is not recorded, with the command that fixes it, as text and as JSON', () => {
   const [ws, project] = shop();
   writeFileSync(join(project, 'scenarios', 'shop-first.mjs'), 'export const direction = {};\nexport default async () => {};\n');
