@@ -81,7 +81,7 @@ dolly film shop shop-launch --judge
 dolly film shop shop-launch
 ```
 
-`dolly film` writes the shots to `projects/<p>/films/<clip>.film.json`, where you can edit them, renders `out/<p>/<clip>-film.mp4` and its poster (from the payoff), and judges the film. `--judge` only judges, which is quick: it renders each shot's middle frame. A film saved in the Studio is kept; `--redirect` directs it again from the scenario.
+`dolly film` writes the shots to `projects/<p>/films/<clip>.film.json`, where you can edit them, renders `out/<p>/<clip>-film.mp4` and its poster (from the payoff), and judges the film. `--judge` only judges, which is quick: it renders each shot's middle frame. A film saved in the Studio is kept; `--redirect` directs it again from the scenario. `--fps N` renders at N frames a second instead of the grammar's 24, to compare rates; the film file is left as it is.
 
 ## Direct it in the Studio
 

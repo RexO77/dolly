@@ -3,7 +3,7 @@ import { filmFor, judgeLaunch, renderLaunch } from '../../engine/film/stages.mjs
 import { measure } from '../../engine/film/judge.mjs';
 import { JUDGE } from '../../engine/film/grammar.mjs';
 import { eachClip, fileRow } from '../steps.mjs';
-import { seconds } from '../util.mjs';
+import { numberFlag, seconds } from '../util.mjs';
 import { columns, duration } from '../ui.mjs';
 
 export const usage = 'film <project> [clip...]';
@@ -20,6 +20,7 @@ Record launch takes with viewport.dpr 4, colorScheme 'dark' and slow 4.`;
 export const flags = [
   ['--judge', 'only judge the film: render each shot\'s middle frame and print the notes'],
   ['--redirect', 'direct the film again from the scenario, even if it was saved in the Studio'],
+  ['--fps N', 'render at N frames a second instead of 24, to compare rates'],
 ];
 export const examples = ['dolly film shop shop-launch', 'dolly film shop shop-launch --judge'];
 
@@ -86,13 +87,14 @@ async function judgeOnly(ui, p, clip, redirect) {
 }
 
 /** Render a film: the spec, a step per shot with the frames to go, the ending, sound and poster, then the judge. */
-async function renderOnly(ui, p, clip, redirect) {
+async function renderOnly(ui, p, clip, redirect, fps) {
   const run = ui.sequence();
   const began = Date.now();
   let frames = 0;
   let shotStart = 0;
   const result = await renderLaunch(p, clip, {
     redirect,
+    fps,
     onProgress(done, total) {
       frames = done;
       run.step?.progress(done, total, { since: began });
@@ -123,6 +125,7 @@ async function renderOnly(ui, p, clip, redirect) {
 
 export default async function film({ args: [name, ...patterns], flags, project, ui }) {
   const p = await project(name);
+  const fps = numberFlag(flags, 'fps', { integer: true, min: 1 });
   const handle = p.alias ?? p.name;
   const clips = [];
   for (const clipName of matchClips(p, patterns, { recorded: true })) {
@@ -133,7 +136,7 @@ export default async function film({ args: [name, ...patterns], flags, project, 
     ui.line(ui.code(`${p.name} has no clip with a film yet: export \`film\` from a scenario (see docs/film.md)`));
     return;
   }
-  const done = await eachClip(ui, clips, (clip) => (flags.judge ? judgeOnly(ui, p, clip, flags.redirect) : renderOnly(ui, p, clip, flags.redirect)));
+  const done = await eachClip(ui, clips, (clip) => (flags.judge ? judgeOnly(ui, p, clip, flags.redirect) : renderOnly(ui, p, clip, flags.redirect, fps)));
   if (!done.length) return;
   const noted = done.find((d) => d.noted);
   const one = (d) => `${handle} ${d.clip.name}`;

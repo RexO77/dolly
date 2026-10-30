@@ -82,14 +82,15 @@ export async function judgeLaunch(project, clip, { film, onStep } = {}) {
  * Render the clip's launch film and its poster, then judge it. `onStep`
  * reports each step as it starts: 'film' (the spec, from filmFor), the
  * renderer's 'shot', 'ending' and 'sound', then 'poster' and each 'judge'.
+ * `fps` renders at another rate than the film's own.
  */
-export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false } = {}) {
+export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false, fps } = {}) {
   const directed = filmFor(project, clip, { redirect });
   const { film, warnings } = directed;
   onStep?.('film', directed);
   const src = sources(project, clip, film);
   mkdirSync(project.paths.out, { recursive: true });
-  const result = await renderFilm({ ...src, out: clip.paths.launch, onProgress, onStep });
+  const result = await renderFilm({ ...src, out: clip.paths.launch, onProgress, onStep, ...(fps ? { fps } : {}) });
   /* The poster is the payoff, or the middle of the film. */
   const shots = result.shots;
   onStep?.('poster');
