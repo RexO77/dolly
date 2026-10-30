@@ -1,7 +1,7 @@
 /*
- * Dolly's controls. Buttons, a segmented choice, and numbers you can drag
- * or type. Each keeps one weight, signals state with tone, and presses in
- * a little.
+ * Dolly's controls. Buttons, a segmented choice, a switch, and numbers you
+ * can drag or type. Each keeps one weight, signals state with tone, and
+ * presses in a little.
  */
 import { useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
@@ -114,6 +114,27 @@ export function Value({ value, onChange, onSettle, step = 0.01, min = -Infinity,
     >
       {format(value)}
     </span>
+  );
+}
+
+/** On or off, with what it does beside it. `tone="wash"` lights the track in the wash when on. */
+export function Switch({ on, onChange, children, label, tone }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      className={cx('switch', tone && `switch-${tone}`)}
+      onClick={() => {
+        if (on) sound.select();
+        else sound.detent();
+        onChange(!on);
+      }}
+    >
+      <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
+      {children && <span className="switch-label">{children}</span>}
+    </button>
   );
 }
 

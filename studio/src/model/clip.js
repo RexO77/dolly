@@ -516,8 +516,10 @@ export class Clip {
     }, { follow: false });
   }
 
-  removeWash(i) {
-    this.edit((s) => s.spots.splice(i, 1), { follow: false });
+  /** Take away the washes no close shot owns, as one edit. */
+  removeStrayWashes() {
+    const strays = new Set(this.strayWashes);
+    if (strays.size) this.edit((s) => (s.spots = s.spots.filter((_, i) => !strays.has(i))), { follow: false });
   }
 
   /** Before a camera edit: the close stretch each wash belongs to, and where that stretch was. */

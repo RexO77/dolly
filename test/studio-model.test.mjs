@@ -297,4 +297,7 @@ test('a wash no shot owns is kept, and said to be stray', () => {
   assert.deepEqual(c.strayWashes, [0]);
   c.setKeyTime(c.shots[1].id, 2.4);
   assert.equal(c.spec.spots[0].in, 0.2, 'a camera edit leaves it be');
+  c.washShot(c.shots[1], true);
+  c.removeStrayWashes();
+  assert.deepEqual(c.spec.spots.map((s) => s.in), [2.25], 'only the stray goes');
 });

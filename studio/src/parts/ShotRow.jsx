@@ -1,37 +1,33 @@
 /**
  * One shot. Closed, it is a line: its number, the frame it shows, what it
- * does and when. Open, it has its controls: its timing, what it frames, how
- * far in it leans, how it moves, and any note on it with the fix.
+ * does and when. Open, it reads as four things: when (dragged on the
+ * timeline, with the exact numbers in a quiet readout), what it frames, how
+ * close it goes and the pace of the move, then its wash and any note.
  */
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { resolve, shotTitle } from '../model/clip.js';
+import { shotTitle } from '../model/clip.js';
 import { cx, fmt } from '../hooks.js';
-import { Button, Segmented, Value, Field } from '../ui/controls.jsx';
-import { Lens } from '../ui/Lens.jsx';
-import { SpanBar } from '../ui/SpanBar.jsx';
-import { Curve } from '../ui/Curve.jsx';
+import { Button, Segmented, Switch, Value, Field } from '../ui/controls.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { Notes } from './Notes.jsx';
 import { sound } from '../ui/sound.js';
 
 export const reveal = { initial: { height: 0, opacity: 0 }, animate: { height: 'auto', opacity: 1 }, exit: { height: 0, opacity: 0 }, transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] } };
 
-const MOTION_HINT = {
-  spring: 'Springs in and settles, with no bounce. The grammar’s own move.',
-  smooth: 'Eases in and out, evenly.',
-  custom: 'Drag a handle to shape it.',
-};
+const CLOSE = [{ value: 'subtle', label: 'Subtle' }, { value: 'close', label: 'Close' }, { value: 'tight', label: 'Tight' }];
+const PACE = [{ value: 'gentle', label: 'Gentle', title: 'Eases out and in, and drifts onto it' }, { value: 'snappy', label: 'Snappy', title: 'Springs there and settles, with no bounce' }];
+/** A saved shot whose zoom or curve is none of the choices reads as Custom until one is picked. */
+const withCustom = (options, value) => (value === 'custom' ? [...options, { value: 'custom', label: 'Custom', title: 'Set by hand. Pick one to replace it.' }] : options);
 
 export function ShotRow({ clip, shot, thumb, current, open, notes, onToggle, onFrame, onSay }) {
   const row = useRef(null);
   const isMove = shot.kind !== 'hold';
-  const z = resolve(clip.spec.camera[clip.keyIndex(shot.id)])[2];
+  const isClose = shot.target.kind !== 'wide';
+  const closeness = clip.closeness(shot);
+  const pace = isMove ? clip.pace(shot) : null;
   const boxNames = Object.keys(clip.boxes);
-  const curve = clip.curve(shot.id);
-  const frames = shot.target.kind === 'box' ? shot.target.name : shot.target.kind;
-  const frameOptions = [{ value: 'wide', label: 'Wide' }, ...boxNames.map((b) => ({ value: b, label: b }))];
-  if (shot.target.kind === 'frame') frameOptions.push({ value: 'frame', label: 'Custom' });
+  const washed = isClose && clip.washOf(shot) >= 0;
 
   useEffect(() => {
     if (open) row.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -39,14 +35,6 @@ export function ShotRow({ clip, shot, thumb, current, open, notes, onToggle, onF
 
   /* Handlers find the shot again by id: a drag can move it between renders. */
   const fresh = () => clip.shotById(shot.id) ?? shot;
-  const setFrames = (v) => {
-    if (v === 'wide') clip.frameShot(shot, [0.5, 0.5, 1]);
-    else if (v !== 'frame') clip.frameOnBox(shot, v);
-  };
-  const setZoom = (v, live) => {
-    const [x, y] = resolve(clip.spec.camera[clip.keyIndex(shot.id)]);
-    clip.frameShot(fresh(), [z <= 1.0005 ? 0.5 : x, z <= 1.0005 ? 0.5 : y, v], { live });
-  };
   const settle = () => clip.settle();
 
   return (
@@ -57,7 +45,7 @@ export function ShotRow({ clip, shot, thumb, current, open, notes, onToggle, onF
         <span className="shot-text">
           <span className="shot-title">{shotTitle(shot)}</span>
           <span className="shot-meta">
-            {fmt(shot.t0)}–{fmt(shot.t1)} · {fmt(shot.t1 - shot.t0)}s{isMove ? ` · ${curve.name === 'custom' ? 'shaped' : curve.name}` : ''}
+            {fmt(shot.t0)}–{fmt(shot.t1)} · {fmt(shot.t1 - shot.t0)}s{pace ? ` · ${pace}` : ''}
           </span>
         </span>
         {notes.length > 0 ? <span className="shot-flag" role="img" aria-label={`${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`} /> : <span />}
@@ -67,51 +55,53 @@ export function ShotRow({ clip, shot, thumb, current, open, notes, onToggle, onF
         {open && (
           <motion.div className="shot-body" {...reveal}>
             <div className="shot-controls">
-              <Field label="Timing">
-                <SpanBar
-                  length={clip.length}
-                  t0={shot.t0}
-                  t1={shot.t1}
-                  beats={clip.beats}
-                  snaps={clip.snapTimes()}
-                  movable={isMove}
-                  onStart={(v, live) => clip.setKeyTime(fresh().fromId, v, { live })}
-                  onEnd={(v, live) => clip.setKeyTime(fresh().id, v, { live })}
-                  onShift={(dt, live) => clip.shiftShot(fresh(), dt, { live })}
-                  onSettle={settle}
-                />
-                <div className="values">
-                  <span className="values-label">starts</span>
-                  <Value label="Starts at" value={shot.t0} step={0.01} min={0} max={clip.length} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => clip.setKeyTime(fresh().fromId, v, { live })} onSettle={settle} />
-                  <span className="values-label">lasts</span>
-                  <Value label="Lasts" value={shot.t1 - shot.t0} step={0.01} min={0.1} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => clip.setKeyTime(fresh().id, fresh().t0 + v, { live })} onSettle={settle} />
-                </div>
+              <Field label="When">
+                <span className="when">
+                  <Value className="value-quiet" label="Starts at" value={shot.t0} step={0.01} min={0} max={clip.length} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => clip.setKeyTime(fresh().fromId, v, { live })} onSettle={settle} />
+                  <span>for</span>
+                  <Value className="value-quiet" label="Lasts" value={shot.t1 - shot.t0} step={0.01} min={0.1} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => clip.setKeyTime(fresh().id, fresh().t0 + v, { live })} onSettle={settle} />
+                  <span className="when-hint">Drag it on the timeline</span>
+                </span>
               </Field>
-              <Field label={isMove ? 'Lands on' : 'Frames'}>
-                <Segmented size="s" label={isMove ? 'Lands on' : 'Frames'} value={frames} options={frameOptions} onChange={setFrames} />
-              </Field>
-              <Field label="Zoom">
-                <Lens value={z} onChange={setZoom} onSettle={settle} max={Math.max(2, Math.ceil(z * 4) / 4)} sharpMax={clip.info.master.width / clip.info.output.width} />
-              </Field>
-              {isMove && (
-                <Field label="Motion" hint={MOTION_HINT[curve.name]}>
-                  <div className="curve-block">
-                    <Curve ease={curve.ease} readOnly={curve.name !== 'custom'} onChange={(e, live) => clip.setCurve(shot.id, e, { live })} onSettle={settle} />
-                    <Segmented
-                      size="s"
-                      label="Motion"
-                      value={curve.name}
-                      onChange={(v) => clip.setCurve(shot.id, v === 'custom' ? [...curve.ease] : v)}
-                      options={[{ value: 'spring', label: 'Spring' }, { value: 'smooth', label: 'Smooth' }, { value: 'custom', label: 'Shape it' }]}
-                    />
+              {shot.kind !== 'pull' && (
+                <Field label="What">
+                  <div className="what">
+                    {isClose && boxNames.length > 0 && (
+                      <Segmented
+                        size="s"
+                        label="What"
+                        value={shot.target.kind === 'box' ? shot.target.name : 'frame'}
+                        onChange={(v) => v !== 'frame' && clip.frameOnBox(fresh(), v)}
+                        options={[...boxNames.map((b) => ({ value: b, label: b })), ...(shot.target.kind === 'box' ? [] : [{ value: 'frame', label: 'Framed' }])]}
+                      />
+                    )}
+                    {!isClose && <span className="what-now">Wide</span>}
+                    {isClose && boxNames.length === 0 && <span className="what-now">{shot.target.kind === 'box' ? shot.target.name : 'Its own frame'}</span>}
+                    <Button size="s" variant="quiet" icon="frame" onClick={() => onFrame(shot.id)} title="Drag the frame on the picture to frame this shot (F)">Frame on the picture</Button>
                   </div>
                 </Field>
               )}
+              {closeness && (
+                <Field label="How close">
+                  <Segmented size="s" label="How close" value={closeness} onChange={(v) => v !== 'custom' && clip.setCloseness(fresh(), v)} options={withCustom(CLOSE, closeness)} />
+                </Field>
+              )}
+              {pace && (
+                <Field label="Pace">
+                  <Segmented size="s" label="Pace" value={pace} onChange={(v) => v !== 'custom' && clip.setPace(fresh(), v)} options={withCustom(PACE, pace)} />
+                </Field>
+              )}
+              {isClose && (
+                <Field label="Wash">
+                  <Switch on={washed} onChange={(on) => clip.washShot(fresh(), on)} tone="wash" label="Wash">Dims the rest while it holds</Switch>
+                </Field>
+              )}
               {notes.length > 0 && <Notes clip={clip} notes={notes} shotId={shot.id} onSay={onSay} />}
-              <div className="shot-actions">
-                <Button size="s" icon="frame" onClick={() => onFrame(shot.id)}>Frame it on the picture</Button>
-                {isMove && <Button size="s" variant="danger" onClick={() => clip.removeMove(shot)}>Remove this move</Button>}
-              </div>
+              {isMove && (
+                <div className="shot-actions">
+                  <Button size="s" variant="danger" onClick={() => clip.removeMove(shot)}>Remove this move</Button>
+                </div>
+              )}
             </div>
           </motion.div>
         )}
