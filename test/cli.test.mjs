@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,7 @@ test('flags take values inline or after, repeat into --query, and a valued flag 
 test('help lists every command, and each command has its own help', () => {
   const { code, out } = dolly(tmpdir(), 'help');
   assert.equal(code, 0);
-  for (const name of ['init', 'doctor', 'inspect', 'record', 'studio', 'render', 'deliver', 'list', 'direct', 'poster', 'stills']) {
+  for (const name of ['setup', 'init', 'doctor', 'inspect', 'record', 'studio', 'render', 'deliver', 'list', 'direct', 'poster', 'stills']) {
     assert.match(out, new RegExp(`dolly ${name}\\b`));
     const own = dolly(tmpdir(), name, '--help');
     assert.equal(own.code, 0, own.err);
@@ -65,6 +65,37 @@ test('outside a workspace a command says how to make one', () => {
   const r = dolly(scratch(), 'list');
   assert.equal(r.code, 1);
   assert.match(r.err, /dolly init/);
+});
+
+test('setup, in a product repo, makes a workspace beside it, adds it, links the skill, and keeps all that when run again', (t) => {
+  const home = scratch();
+  const repo = viteRepo(join(home, 'code'), 'shop');
+  mkdirSync(join(repo, '.git'));
+  const before = readdirSync(repo).sort();
+  /* A home of its own, so the skill never lands in the real ~/.claude. */
+  const env = { ...process.env, HOME: home };
+  delete env.DOLLY_WORKSPACE;
+  delete env.CLAUDE_CONFIG_DIR;
+  const setup = () => {
+    const r = spawnSync(process.execPath, [BIN, 'setup'], { cwd: repo, env, encoding: 'utf8' });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+
+  const first = setup();
+  if (first.code === 1 && /fixing first/.test(first.out)) return t.skip('this machine cannot run Dolly');
+  assert.equal(first.code, 0, first.err);
+  const ws = join(home, 'code', 'dolly-clips');
+  assert.ok(existsSync(join(ws, 'dolly.json')), 'the workspace is beside the repo');
+  assert.equal(JSON.parse(readFileSync(join(ws, 'projects', 'shop', 'project.json'), 'utf8')).base, 'http://localhost:5173');
+  assert.equal(realpathSync(join(home, '.claude', 'skills', 'dolly')), realpathSync(fileURLToPath(new URL('../skill', import.meta.url))));
+  assert.match(first.out, /Make a demo clip of shop's settings page with Dolly\./);
+  assert.deepEqual(readdirSync(repo).sort(), before, 'nothing is written into the product repo');
+
+  const again = setup();
+  assert.equal(again.code, 0, again.err);
+  assert.match(again.out, /using the workspace in .*dolly-clips/);
+  assert.match(again.out, /shop is already in the workspace/);
+  assert.match(again.out, /already has Dolly's skill/);
 });
 
 test('init makes a workspace once, and refuses to make another inside it', () => {

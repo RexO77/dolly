@@ -28,6 +28,38 @@ export function findRoot(from = process.cwd()) {
   }
 }
 
+/** The folder `dolly setup` makes beside a product's repo when there is no workspace yet. */
+export const BESIDE = 'dolly-clips';
+
+/**
+ * The repo of the product at `dir`: the nearest folder at or above it with
+ * a .git, else the nearest with a package.json, else `dir`. A .git at the
+ * home folder or above it (a dotfiles repo, say) is not a product's.
+ */
+export function productRoot(dir, home = homedir()) {
+  const above = (d) => home === d || home.startsWith(`${d}/`) || dirname(d) === d;
+  const find = (marker) => {
+    for (let d = resolve(dir); !above(d); d = dirname(d)) {
+      if (existsSync(join(d, marker))) return d;
+    }
+    return null;
+  };
+  return find('.git') ?? find('package.json') ?? resolve(dir);
+}
+
+/**
+ * Where `dolly setup` keeps the clips of the product at `dir`: dolly-clips/
+ * beside its repo, so they are never inside it. Throws for a product at the
+ * home folder or above, which has no beside.
+ */
+export function workspaceBeside(dir, home = homedir()) {
+  const root = productRoot(dir, home);
+  if (root === home || home.startsWith(`${root}/`) || dirname(root) === root) {
+    throw new Error(`${root} is not a product's repo; run \`dolly setup\` in one, or pass --workspace DIR`);
+  }
+  return { root, dir: join(dirname(root), BESIDE) };
+}
+
 /**
  * Load a workspace: `workspace` (or DOLLY_WORKSPACE) when given, else the
  * nearest dolly.json at or above `cwd`. Throws, with the way out, when there is none.

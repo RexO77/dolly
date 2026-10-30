@@ -10,7 +10,7 @@ import { createUi } from './ui.mjs';
 
 /** Help lists commands in these groups, in the order a person meets them. A command not listed joins the last group. */
 const GROUPS = [
-  ['Start', ['init', 'doctor']],
+  ['Start', ['setup', 'init', 'doctor']],
   ['Make a clip', ['inspect', 'record', 'studio', 'render', 'deliver']],
   ['Make a launch film', ['film']],
   ['More', ['list', 'direct', 'poster', 'stills']],
@@ -71,7 +71,7 @@ const valued = new Set([...GLOBAL_FLAGS, ...Object.values(commands).flatMap((c) 
 /** Refuse a flag the command does not take, so a typo never runs as if it were not there. */
 function checkFlags(name, flags) {
   const known = new Set([...GLOBAL_FLAGS, ...(commands[name].flags ?? [])].map(([spec]) => flagSpec(spec).name));
-  const unknown = Object.keys(flags).filter((key) => key !== 'query' && !known.has(key));
+  const unknown = Object.keys(flags).filter((key) => key !== 'query' && !known.has(key) && !(flags[key] === false && known.has(`no-${key}`)));
   if (Object.keys(flags.query).length && !known.has('query')) unknown.push('query');
   if (unknown.length) throw new Error(`there is no ${unknown.map((key) => `--${key}`).join(' or ')} flag here; \`dolly help ${name}\` lists them`);
 }
