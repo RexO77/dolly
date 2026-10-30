@@ -79,18 +79,20 @@ export function formatStoryboard(rows) {
  * Where the camera breaks the grammar or the picture: moving while a beat
  * plays, no hold after the last pull back, and leans that upscale the master
  * (the delivered frame then has fewer real pixels than it shows: soft).
- * `W` and `OW` are the master's and the delivery's widths.
+ * `W` and `OW` are the master's and the delivery's widths. Each note is
+ * {level, kind, t, text}: kind 'moving' (with the `beat` and the `move`:
+ * lean, pull or hop), 'hold', 'soft' or 'sharp'.
  */
 export function directorsNotes(spec, take, { W, OW, fps = 30 }) {
   const notes = [];
   const segs = segments(spec.camera, take?.boxes);
   for (const [label, t] of Object.entries(take?.beats ?? {})) {
     const moving = segs.find((s) => s.kind !== 'hold' && s.t0 < t && t < s.t1);
-    if (moving) notes.push({ level: 'warn', t, text: `the camera is still moving (${moving.what}) at beat "${label}"; the grammar keeps it still while the product changes` });
+    if (moving) notes.push({ level: 'warn', kind: 'moving', beat: label, move: moving.kind, t, text: `the camera is still moving (${moving.what}) at beat "${label}"; the grammar keeps it still while the product changes` });
   }
   const last = segs[segs.length - 1];
   if (last && last.kind === 'hold' && segs.some((s) => s.kind === 'pull') && last.t1 - last.t0 < 0.8) {
-    notes.push({ level: 'warn', t: last.t0, text: `the final hold is ${(last.t1 - last.t0).toFixed(2)}s; hold at least 0.8s so the finished state is seen` });
+    notes.push({ level: 'warn', kind: 'hold', t: last.t0, text: `the final hold is ${(last.t1 - last.t0).toFixed(2)}s; hold at least 0.8s so the finished state is seen` });
   }
   const keys = [...spec.camera].sort((a, b) => a.t - b.t);
   const end = keys[keys.length - 1].t;
@@ -101,8 +103,8 @@ export function directorsNotes(spec, take, { W, OW, fps = 30 }) {
     const ratio = W / z / OW;
     if (ratio < worst.ratio) worst = { ratio, t };
   }
-  if (worst.ratio < SOFT_BELOW) notes.push({ level: 'warn', t: worst.t, text: `soft at ${worst.t.toFixed(2)}s: the lean enlarges the master ${Math.round((1 / worst.ratio - 1) * 100)}% past its own pixels` });
-  else if (Number.isFinite(worst.ratio)) notes.push({ level: 'ok', t: worst.t, text: `sharp throughout: at the tightest lean, ${worst.ratio.toFixed(2)} master pixels per delivered pixel` });
+  if (worst.ratio < SOFT_BELOW) notes.push({ level: 'warn', kind: 'soft', t: worst.t, text: `soft at ${worst.t.toFixed(2)}s: the lean enlarges the master ${Math.round((1 / worst.ratio - 1) * 100)}% past its own pixels` });
+  else if (Number.isFinite(worst.ratio)) notes.push({ level: 'ok', kind: 'sharp', t: worst.t, text: `sharp throughout: at the tightest lean, ${worst.ratio.toFixed(2)} master pixels per delivered pixel` });
   return notes;
 }
 

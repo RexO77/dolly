@@ -153,3 +153,29 @@ test('list shows each clip\'s demo and its launch film, and the next thing to ru
   assert.match(r.out, /shop-launch +recorded +· +rendered +film from the Studio\n/);
   assert.match(r.out, /next {2}dolly record shop shop-first/);
 });
+
+/** A workspace with one project, `shop`, and no clips. Returns [workspace, project folder]. */
+function shop() {
+  const ws = scratch();
+  dolly(ws, 'init');
+  const project = join(ws, 'projects', 'shop');
+  mkdirSync(join(project, 'scenarios'), { recursive: true });
+  writeFileSync(join(project, 'project.json'), JSON.stringify({ name: 'shop', base: 'http://localhost:5999' }));
+  return [ws, project];
+}
+
+test('check fails a clip that is not recorded, with the command that fixes it, as text and as JSON', () => {
+  const [ws, project] = shop();
+  writeFileSync(join(project, 'scenarios', 'shop-first.mjs'), 'export const direction = {};\nexport default async () => {};\n');
+  const r = dolly(ws, 'check', 'shop', 'shop-first');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /the clip has not been recorded yet/);
+  assert.match(r.out, /fix: run `dolly record shop shop-first`/);
+  assert.match(r.out, /next +dolly record shop shop-first, then `dolly check shop shop-first`/);
+  const json = dolly(ws, 'check', 'shop', '--json');
+  assert.equal(json.code, 1);
+  const found = JSON.parse(json.out);
+  assert.equal(found.ready, false);
+  assert.equal(found.next, 'dolly record shop shop-first');
+  assert.deepEqual(found.clips[0].failures[0], { mode: 'take', check: 'take', text: 'the clip has not been recorded yet', fix: 'run `dolly record shop shop-first`' });
+});

@@ -11,7 +11,7 @@ import { createUi } from './ui.mjs';
 /** Help lists commands in these groups, in the order a person meets them. A command not listed joins the last group. */
 const GROUPS = [
   ['Start', ['init', 'doctor']],
-  ['Make a clip', ['inspect', 'record', 'studio', 'render', 'deliver']],
+  ['Make a clip', ['inspect', 'record', 'check', 'studio', 'render', 'deliver']],
   ['Make a launch film', ['film']],
   ['More', ['list', 'direct', 'poster', 'stills']],
 ];
