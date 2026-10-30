@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { cameraAt, projection, invert, apply } from '../engine/film/camera.mjs';
 import { resolveShots, scaleFor, shotAt } from '../engine/film/shots.mjs';
 import { directFilm } from '../engine/film/direct.mjs';
+import { expandTemplate, endingLength } from '../engine/film/template.mjs';
+import { TEMPLATE } from '../engine/film/grammar.mjs';
 import { visibleCrop } from '../engine/film/render.mjs';
 import { pyramid, renderFilmFrame } from '../engine/film/frame.mjs';
 import { measure, judgeFilm } from '../engine/film/judge.mjs';
@@ -59,6 +61,55 @@ test('the director cuts in a moment before each beat, and names a missing beat',
   assert.equal(film.shots[1].scale, 'wide');
   assert.equal(film.ending.copy, 'X.');
   assert.throws(() => directFilm({ name: 't', film: { shots: [{ on: 'nope', subject: 'chip' }] } }, take), /beat "nope"/);
+});
+
+test('the template expands a hook, features and a payoff into shots, in that order, on the grammar\'s timing', () => {
+  const plan = {
+    hook: { on: 'filter', subject: 'chip' },
+    features: [
+      { on: 'open', subject: 'list', detail: { on: 'done', subject: 'chip' } },
+      { on: 'open', subject: 'list', rack: [{ at: 1, to: 'chip' }] },
+    ],
+    payoff: { on: 'done', after: 'chip' },
+    ending: { copy: 'X.' },
+  };
+  const { shots, ending } = expandTemplate(plan);
+  assert.deepEqual(shots.map((s) => s.part), ['hook', 'feature 1', 'feature 1 detail', 'feature 2', 'payoff', 'after']);
+  assert.equal(shots[0].length, TEMPLATE.hook);
+  assert.equal(shots[4].wide, true);
+  assert.equal(shots[5].lead, -TEMPLATE.afterDelay);
+  assert.deepEqual(shots[3].rack, [{ at: 1, to: 'chip' }], 'a part keeps the shot keys it gives');
+  assert.equal(ending.copy, 'X.');
+  /* The looks stretch toward the shortest film, and never past the longest look. */
+  const total = shots.reduce((t, s) => t + s.length, 0) + endingLength();
+  assert.ok(shots[1].length >= TEMPLATE.look[0] && shots[1].length <= TEMPLATE.look[1]);
+  assert.ok(total >= TEMPLATE.total[0] - 1e-9 || shots[1].length === TEMPLATE.look[1], `${total}s`);
+});
+
+test('the template names what is missing, and holds a film to three features', () => {
+  const feature = { on: 'open', subject: 'list' };
+  assert.throws(() => expandTemplate({ features: [feature], payoff: { on: 'done' } }), /hook is missing/);
+  assert.throws(() => expandTemplate({ hook: { on: 'filter', subject: 'chip' }, payoff: { on: 'done' } }), /no features/);
+  assert.throws(() => expandTemplate({ hook: { on: 'filter', subject: 'chip' }, features: [feature, feature, feature, feature], payoff: { on: 'done' } }), /at most 3/);
+  assert.throws(() => expandTemplate({ hook: { on: 'filter', subject: 'chip' }, features: [feature] }), /payoff is missing/);
+});
+
+test('a template film directs like a film of shots, and its notes name the part', () => {
+  const clip = { name: 't', film: { hook: { on: 'filter', subject: 'chip' }, features: [{ on: 'open', subject: 'list' }], payoff: { on: 'done', after: 'chip' } } };
+  const { film, warnings } = directFilm(clip, take);
+  assert.deepEqual(film.shots.map((s) => s.part), ['hook', 'feature 1', 'payoff', 'after']);
+  assert.equal(film.shots[0].at, 1.8);
+  assert.equal(film.shots[2].scale, 'wide');
+  assert.equal(film.shots[3].length, 2.3, 'the take ends 14s in, so the shot after the payoff is cut short');
+  assert.deepEqual(warnings, []);
+  const short = directFilm({ ...clip, film: { ...clip.film, payoff: { on: 'done', after: { subject: 'chip', lead: -2.5 } } } }, take);
+  assert.match(short.warnings.join('\n'), /shot 4 \(after\) on "done" only has 1\.0s/);
+  const missing = { name: 't', film: { ...clip.film, payoff: { on: 'nope' } } };
+  assert.throws(() => directFilm(missing, take), /shot 3 \(payoff\) cuts on beat "nope"/);
+  /* Every shot a judge reads: the wide payoff lands in the second half. */
+  const shots = resolveShots(film, takes);
+  const wide = shots.find((s) => s.scale === 'wide');
+  assert.ok(wide.cut >= shots.reduce((t, s) => t + s.length, 0) / 2);
 });
 
 test('a close-up only needs a crop of the master; looking past the horizon needs all of it', () => {
