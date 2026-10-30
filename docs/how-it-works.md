@@ -277,12 +277,14 @@ Open a shot and it plays on repeat. Every change you make replays it, so you see
 
 | You want to change | How |
 | --- | --- |
-| when a shot starts and ends | drag the edge between two shots on the film strip. Edges snap to beats, and to the moment a lean should have settled before each beat. Hold Shift to drag freely. Or type the start and length. |
-| what it frames | pick a box the take measured, by name, or **Adjust on the picture** and drag the frame yourself |
-| how far it zooms | turn the zoom ring. It clicks into place at 1.35. |
-| how it moves | Spring (the default), Smooth, or **Shape it** to draw your own curve |
-| the shots themselves | **Lean in at** or **Pull back at** the playhead, or **Remove this move** |
-| the washes | **Add a wash here**, choose its box, and set when it fades in and out |
+| when a shot starts and ends | drag the edge between two shots on the film strip. Edges snap to beats, and to the moment a lean should have settled before each beat. Hold Shift to drag freely. The exact times sit quietly in the shot: drag or click one to type it. |
+| what it frames | pick a box the take measured, by name, or **Frame on the picture** and drag the frame yourself |
+| how close it goes | **Subtle**, **Close** (the grammar's 1.35 lean) or **Tight** |
+| its pace | **Snappy**, the zero-bounce spring (the default), or **Gentle**, which drifts in and settles |
+| the shots themselves | **Lean in here** or **Pull back here** at the playhead, or **Remove this move** |
+| the wash | switch it on for a close shot: it dims the rest while the shot holds, and keeps to the shot when you retime or reframe it |
+
+A camera saved with a zoom or a curve of its own shows it as **Custom**, and plays and renders exactly as saved until you pick one of the choices.
 
 ### Notes with one-click fixes
 

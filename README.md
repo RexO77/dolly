@@ -75,10 +75,10 @@ Dolly starts the product's dev server when it needs it and stops it afterwards. 
 - The clip reads as a shot list: establish, lean in, hold, pull back. Each shot shows the real frame it will show. Open one and it plays on repeat, and every change replays it.
 - Retime by dragging the edge between two shots on the film strip. Edges snap to the take's beats; hold Shift to drag freely.
 - Frame a shot by dragging its frame over the picture, or pick a box the take measured by name.
-- Zoom on a lens barrel you roll: it clicks into wide and the 1.35 lean, and its marks turn amber past the point where the take goes soft.
+- Each shot is four plain choices: when (on the strip), what it frames, how close it goes (Subtle, Close or Tight), and its pace (Snappy or Gentle). A wash is one switch.
 - If a move runs through a change, or past a beat, a note says so and offers the fix in one click.
 - Put the clip in a frame: a card on a background, in a browser window if you like, that grows to fill the clip as the camera leans in.
-- Every action has a quiet sound, from the lens ticking to two soft bells when a render finishes. The speaker in the bar turns them off.
+- Every action has a quiet sound, from a beat snapping to two soft bells when a render finishes. The speaker in the bar turns them off.
 - **Save** writes the clip's camera. **Render** makes the clip and shows it beside the preview. A camera you saved stays yours: recording again keeps it.
 - A clip with a launch film has **Direct the film**: every shot as the film renders it, its cut, subject, scale and length, the ending's copy, and the judge.
 
