@@ -5,6 +5,7 @@
  * `examples` and `aliases`.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parse, flagSpec, context } from './util.mjs';
 import { createUi } from './ui.mjs';
 
@@ -24,6 +25,9 @@ const GLOBAL_FLAGS = [
   ['--plain', 'plain output: no colour, spinners or progress bars (as when piped, or with NO_COLOR)'],
   ['--help', 'show a command\'s help'],
 ];
+
+/** The docs installed with this Dolly, wherever it lives: an agent's skill points here through \`dolly help\`. */
+const DOCS = fileURLToPath(new URL('../docs/', import.meta.url));
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const files = readdirSync(new URL('./commands/', import.meta.url)).filter((f) => f.endsWith('.mjs'));
@@ -50,7 +54,8 @@ function help(ui) {
   ui.line(`\n${ui.bold('Every command takes')}`);
   ui.table(GLOBAL_FLAGS.slice(0, -1).map(([flag, what]) => [flag, ui.dim(what)]));
   ui.line(ui.dim(`\nClips are names or globs, like 'settings-*'.
-\`dolly help <command>\` shows what a command does and its flags. Docs: https://github.com/RexO77/dolly#readme`));
+\`dolly help <command>\` shows what a command does and its flags.
+Docs: ${DOCS} (online: https://github.com/RexO77/dolly/tree/main/docs)`));
 }
 
 function commandHelp(ui, name) {
