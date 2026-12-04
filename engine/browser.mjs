@@ -39,6 +39,15 @@ export async function launchHeadless(options = {}) {
   }
 }
 
+/** Open a Chrome profile with the installed browser. */
+export async function launchPersistentChrome(profile, options) {
+  try {
+    return await (await playwright()).launchPersistentContext(profile, { ...launchOptions(), ...options });
+  } catch (error) {
+    throw chromeError(error);
+  }
+}
+
 /**
  * A real Chrome window off screen, with a throwaway profile. Returns {context, page, close()}.
  * `dpr` renders the page at that pixel ratio whatever the display's is, so a

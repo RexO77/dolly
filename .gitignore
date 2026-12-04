@@ -11,3 +11,5 @@ studio/dist/
 .cloudflare/
 .wrangler/
 .dev.vars*
+kit/dist/
+kit/test/out/
