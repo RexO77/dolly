@@ -44,3 +44,39 @@ test('saves keep existing files and choose distinct names even when simultaneous
   assert.deepEqual(next.map(({ path }) => path).sort(), ['close-up-2.png', 'close-up-3.png'].map((name) => join(dir, name)));
   assert.deepEqual(await readFile(first.path), Buffer.from(png, 'base64'));
 });
+
+test('one window per site: of many opens at once, exactly one gets the lock', async () => {
+  const { lockProfile } = await import('../engine/open.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'dolly-lock-'));
+  try {
+    const profile = join(root, 'profiles', 'example.com');
+    const tries = await Promise.allSettled(Array.from({ length: 12 }, () => lockProfile(profile, 'example.com')));
+    const won = tries.filter((t) => t.status === 'fulfilled');
+    assert.equal(won.length, 1);
+    assert.ok(tries.filter((t) => t.status === 'rejected').every((t) => /already has a window open/.test(t.reason.message)));
+    await won[0].value();
+    const again = await lockProfile(profile, 'example.com');
+    await again();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a lock left by a Dolly that is gone is cleared; one whose owner cannot be read is held', async () => {
+  const { lockProfile } = await import('../engine/open.mjs');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const root = await mkdtemp(join(tmpdir(), 'dolly-lock-'));
+  try {
+    const profile = join(root, 'profiles', 'example.com');
+    const lock = join(root, 'profiles', '.locks', 'example.com.lock');
+    await mkdir(join(root, 'profiles', '.locks'), { recursive: true });
+    await writeFile(lock, '2147483646');
+    const release = await lockProfile(profile, 'example.com');
+    assert.equal(await readFile(lock, 'utf8'), String(process.pid));
+    await release();
+    await writeFile(lock, '');
+    await assert.rejects(lockProfile(profile, 'example.com'), /already has a window open/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

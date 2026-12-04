@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,29 +49,51 @@ function alive(pid) {
 }
 
 /**
- * Hold a site's profile for one window at a time. The lock is a folder
- * holding the owner's pid, so a lock left behind by a Dolly that was killed
- * is cleared on the next open instead of blocking it.
+ * Hold a site's profile for one window at a time. The lock is a file that
+ * holds its owner's pid from the moment it exists: it is written beside the
+ * lock first and hard-linked into place, which either wins or fails whole.
+ * A lock whose owner is no longer running (a Dolly that was killed) is
+ * cleared on the next open; one whose owner cannot be read counts as held.
+ * Returns the function that releases it.
  */
-async function lockProfile(profile, hostname) {
+export async function lockProfile(profile, hostname) {
   const dir = join(dirname(profile), '.locks');
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const lock = join(dir, basename(profile));
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await mkdir(lock, { mode: 0o700 });
-      await writeFile(join(lock, 'pid'), String(process.pid));
-      return () => rm(lock, { recursive: true, force: true });
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const pid = Number(await readFile(join(lock, 'pid'), 'utf8').catch(() => ''));
-      if (attempt === 0 && (!pid || !alive(pid))) {
-        await rm(lock, { recursive: true, force: true });
-        continue;
+  const lock = join(dir, `${basename(profile)}.lock`);
+  const mine = join(dir, `.${basename(profile)}.${randomUUID()}`);
+  await writeFile(mine, String(process.pid), { mode: 0o600 });
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await link(mine, lock);
+        return async () => {
+          if ((await readFile(lock, 'utf8').catch(() => '')) === String(process.pid)) await rm(lock, { force: true });
+        };
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        const owner = Number(await readFile(lock, 'utf8').catch(() => ''));
+        if (attempt === 0 && owner > 0 && !alive(owner)) {
+          await clearStale(lock, owner);
+          continue;
+        }
+        throw new Error(`Dolly already has a window open for ${hostname}. Close it first`, { cause: error });
       }
-      throw new Error(`Dolly already has a window open for ${hostname}. Close it first`, { cause: error });
     }
+  } finally {
+    await rm(mine, { force: true });
   }
+}
+
+/** Move a dead owner's lock aside; if another Dolly took the lock in between, put theirs back. */
+async function clearStale(lock, owner) {
+  const aside = `${lock}.${randomUUID()}`;
+  try {
+    await rename(lock, aside);
+  } catch {
+    return;
+  }
+  if (Number(await readFile(aside, 'utf8').catch(() => '')) !== owner) await link(aside, lock).catch(() => {});
+  await rm(aside, { force: true });
 }
 
 export async function forgetOpenProfile(url) {

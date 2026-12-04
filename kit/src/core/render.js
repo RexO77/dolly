@@ -10,16 +10,16 @@ const frames = () => new Promise((done) => requestAnimationFrame(() => requestAn
 /** A capture by the host window: the toolbar steps out of the picture while Chrome captures the screen under it. */
 async function hostCapture(target, { scale }) {
   const rect = target instanceof Element ? target.getBoundingClientRect() : target;
+  /* An inline style loses to the toolbar's own `:host { all: initial !important }`; an attribute its stylesheet hides on does not. */
   const toolbar = document.querySelector('[data-dolly-kit]');
-  const was = toolbar?.style.visibility;
-  if (toolbar) toolbar.style.visibility = 'hidden';
+  toolbar?.setAttribute('data-dolly-capturing', '');
   await frames();
   try {
     const shot = await host().capture({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, { scale });
     const blob = await (await fetch(`data:image/png;base64,${shot.png}`)).blob();
     return { canvas: await createImageBitmap(blob), width: rect.width, height: rect.height, scale: shot.scale, issues: shot.issues ?? [] };
   } finally {
-    if (toolbar) toolbar.style.visibility = was ?? '';
+    toolbar?.removeAttribute('data-dolly-capturing');
   }
 }
 
