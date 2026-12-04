@@ -57,12 +57,13 @@ A live page is different: Dolly renders it again. It opens the page once, then r
 | Source | How sharp | How |
 | --- | --- | --- |
 | A web page | Up to 8x, rendered again | a URL, or a project's name (Dolly starts it, `--path` picks the page) |
+| A Chromium desktop app | Up to 8x, rendered again | `dolly open --app`, if the app allows Chromium remote debugging |
 | A screenshot or image | What the file has: a Retina PNG is 2x | the file's path; a PNG's own pixel ratio is read from it, `--density` sets it otherwise |
 | The screen, on macOS | The display's: 2x on Retina | `--screen`: drag an area, or press space and click a window |
 
 An image is never magnified past its pixels. When a part would need more than the file has, the close-up shows it smaller and says so, rather than blurring it. A sharper source, or a smaller `--size`, fills more of the frame.
 
-Native apps are images. A Mac app captured on a Retina display has 2x, which holds a close-up of a panel well and a single button less well. Apps built on the web (most Electron apps) can be opened as pages instead, and then they render again like any page.
+A Mac app captured on a Retina display has 2x, which holds a close-up of a panel well and a single button less well.
 
 ## Open a site you cannot change
 
@@ -85,6 +86,22 @@ Each hostname has its own Chrome profile. It holds session cookies and other bro
 - Windows, `%LOCALAPPDATA%\dolly\profiles\`
 
 Use `--fresh` for an empty profile that is removed on close. Run `dolly open https://example.com --forget` to remove that host's saved profile, including its cookies. Use `--viewport 1200x800` to size the page or `--dark` to ask the site for dark mode.
+
+## Open a desktop app
+
+Quit the app first. On macOS, pass its installed name or the path to its `.app` bundle. On Windows and Linux, pass the executable path.
+
+```sh
+dolly open --app "Slack"
+dolly open --app "/Applications/Slack.app" --to captures
+dolly open --app "C:\Apps\MyApp.exe"
+```
+
+Dolly launches the app with Chromium remote debugging on localhost and adds its toolbar to the app's web windows. Pick an area inside a window to capture it at up to 8x. The app uses its usual profile. Quit the app or press Ctrl-C to finish.
+
+This works with Electron and other Chromium apps that accept the debugging flag. Some apps reject the flag or ship a build with Chromium remote debugging disabled. Electron's `nodeCliInspect` fuse controls the separate main-process debugger. An app's content security policy can also block parts of the toolbar.
+
+For native UI, window chrome, or an app Dolly cannot attach to, use `dolly closeup --screen` on macOS. On Windows and Linux, pass a screenshot from your system to `dolly closeup`.
 
 ## Name the part
 

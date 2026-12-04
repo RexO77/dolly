@@ -11,7 +11,7 @@ import { readJson } from './files.mjs';
 import { expand, findRoot, loadWorkspace } from './workspace.mjs';
 
 /* The toolbar, built as one classic script (npm run build:kit) so it runs on any site. */
-const TOOLBAR = fileURLToPath(new URL('../kit/dist/open.js', import.meta.url));
+export const TOOLBAR = fileURLToPath(new URL('../kit/dist/open.js', import.meta.url));
 const { version } = readJson(new URL('../package.json', import.meta.url));
 const { maxDensity: maxScale, maxCapture } = CLOSEUP;
 const windowsDevice = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
@@ -268,12 +268,74 @@ async function saveOpenVideo(dir, { page, frame }, target, options, grab) {
   }
 }
 
-function outputDir({ to, workspace, out }) {
+export function openOutputDir({ to, workspace, out }) {
   if (to) return expand(to);
   if (workspace || process.env.DOLLY_WORKSPACE || findRoot()) {
     return join(expand(out) ?? loadWorkspace({ workspace }).paths.out, 'closeups');
   }
   return join(homedir(), 'Downloads');
+}
+
+/** The site and app windows share the same capture and save operations. */
+export function openHost({ host, dir, onSave, isClosing }) {
+  const saved = [];
+  const saves = new Set();
+  const captures = new WeakMap();
+  let videoPending = null;
+  /* One capture at a time per page: each raises and restores that page's pixel ratio. */
+  const queueCapture = (page, run) => {
+    const pending = (captures.get(page) ?? Promise.resolve()).then(run, run);
+    captures.set(page, pending);
+    return pending;
+  };
+  const track = (pending) => {
+    saves.add(pending);
+    return pending.finally(() => saves.delete(pending));
+  };
+  const report = (path) => {
+    saved.push(path);
+    onSave?.(path);
+  };
+  const call = (source, operation, ...args) => {
+  switch (operation) {
+    case 'info':
+      return { host, version, maxScale };
+    case 'capture':
+      return queueCapture(source.page, () => capture(source, ...args));
+    case 'save': {
+      if (isClosing()) throw new Error('the Dolly window is closing');
+      return track(saveOpenPng(dir, ...args).then(({ path }) => {
+        report(path);
+        return { path };
+      }));
+    }
+    case 'video': {
+      if (isClosing()) throw new Error('the Dolly window is closing');
+      if (videoPending) throw new Error('Dolly is already saving a video');
+      const [target, options] = args;
+      videoPending = saveOpenVideo(dir, source, target, options, (run) => queueCapture(source.page, run)).then(({ path, poster }) => {
+        report(poster);
+        report(path);
+        return { path };
+      }).finally(() => { videoPending = null; });
+      return track(videoPending);
+    }
+    default:
+      throw new Error('unknown Dolly host operation');
+  }
+  };
+  return { call, saved, finishSaves: () => Promise.allSettled(saves) };
+}
+
+export function installOpenHost() {
+  Object.defineProperty(window, '__dollyHost', {
+    value: Object.freeze({
+      capture: (target, options) => window.__dollyOpen('capture', target, options),
+      save: (png, name) => window.__dollyOpen('save', png, name),
+      video: (target, options) => window.__dollyOpen('video', target, options),
+      info: () => window.__dollyOpen('info'),
+    }),
+  });
 }
 
 /**
@@ -283,36 +345,21 @@ function outputDir({ to, workspace, out }) {
  */
 export async function openSite({ url, fresh = false, viewport, dark = false, to, workspace, out, onSave, onNote, signal } = {}) {
   const site = siteUrl(url);
-  const dir = outputDir({ to, workspace, out });
+  const dir = openOutputDir({ to, workspace, out });
   let profile = openProfilePath(site);
   const unlock = await lockProfile(profile, site.hostname);
   let context;
   let disposable;
   let closing;
-  const saved = [];
-  const saves = new Set();
-  const captures = new WeakMap();
-  let videoPending;
-  const queueCapture = (page, run) => {
-    const pending = (captures.get(page) ?? Promise.resolve()).then(run, run);
-    captures.set(page, pending);
-    return pending;
-  };
-  const trackSave = (pending) => {
-    saves.add(pending);
-    return pending.finally(() => saves.delete(pending));
-  };
-  const reportSave = (path) => {
-    saved.push(path);
-    onSave?.(path);
-  };
+  const host = openHost({ host: 'dolly-open', dir, onSave, isClosing: () => Boolean(closing) });
+  const { saved } = host;
   const closed = Promise.withResolvers();
   const close = () => closing ??= (async () => {
     try {
       await context?.close();
     } finally {
       signal?.removeEventListener('abort', stop);
-      await Promise.allSettled(saves);
+      await host.finishSaves();
       try {
         if (disposable) await rm(disposable, { recursive: true, force: true });
       } finally {
@@ -361,44 +408,8 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
     context.pages().forEach(watch);
     signal?.addEventListener('abort', stop, { once: true });
 
-    await context.exposeBinding('__dollyOpen', (source, operation, ...args) => {
-      switch (operation) {
-        case 'info':
-          return { host: 'dolly-open', version, maxScale };
-        case 'capture':
-          return queueCapture(source.page, () => capture(source, ...args));
-        case 'save': {
-          if (closing) throw new Error('the Dolly window is closing');
-          return trackSave(saveOpenPng(dir, ...args).then(({ path }) => {
-            reportSave(path);
-            return { path };
-          }));
-        }
-        case 'video': {
-          if (closing) throw new Error('the Dolly window is closing');
-          if (videoPending) throw new Error('Dolly is already saving a video');
-          const [target, options] = args;
-          videoPending = saveOpenVideo(dir, source, target, options, (run) => queueCapture(source.page, run)).then(({ path, poster }) => {
-            reportSave(poster);
-            reportSave(path);
-            return { path };
-          }).finally(() => { videoPending = null; });
-          return trackSave(videoPending);
-        }
-        default:
-          throw new Error('unknown Dolly host operation');
-      }
-    });
-    await context.addInitScript(() => {
-      Object.defineProperty(window, '__dollyHost', {
-        value: Object.freeze({
-          capture: (target, options) => window.__dollyOpen('capture', target, options),
-          save: (png, name) => window.__dollyOpen('save', png, name),
-          video: (target, options) => window.__dollyOpen('video', target, options),
-          info: () => window.__dollyOpen('info'),
-        }),
-      });
-    });
+    await context.exposeBinding('__dollyOpen', host.call);
+    await context.addInitScript(installOpenHost);
     if (!existsSync(TOOLBAR)) throw new Error('the toolbar is not built; run `npm run build:kit` in the Dolly repo');
     await context.addInitScript({ path: TOOLBAR });
 
