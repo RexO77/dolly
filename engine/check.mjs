@@ -11,6 +11,7 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { readJson } from './files.mjs';
+import { probe, tools } from './ffmpeg.mjs';
 import { buildCamera, directedInStudio, outputOptions, specFor } from './stages.mjs';
 import { normalizeSpec, checkSpec } from './camera/math.mjs';
 import { ESTABLISH, HOP, LEAN_Z, SETTLE, SPRING } from './camera/grammar.mjs';
@@ -138,6 +139,16 @@ export async function checkClip(project, clip, { onStep } = {}) {
   if (!clip.file) add.note('take', 'scenario', 'the clip has no scenario here, so only what was recorded is checked');
   if (!existsSync(clip.paths.master) || !existsSync(clip.paths.take)) {
     add.fail('take', 'take', 'the clip has not been recorded yet', `run ${run('record')}`);
+    return result;
+  }
+  if (!tools().ffprobe) {
+    add.fail('take', 'master', tools().why.ffprobe, 'run `dolly doctor` to see how to install ffprobe');
+    return result;
+  }
+  try {
+    probe(clip.paths.master);
+  } catch (error) {
+    add.fail('take', 'master', `cannot read the master: ${error.message.split('\n')[0]}`, `run ${run('record')}`);
     return result;
   }
   const take = readJson(clip.paths.take);

@@ -251,3 +251,30 @@ test('check fails a clip that is not recorded, with the command that fixes it, a
   assert.equal(found.next, 'dolly record shop shop-first');
   assert.deepEqual(found.clips[0].failures[0], { mode: 'take', check: 'take', text: 'the clip has not been recorded yet', fix: 'run `dolly record shop shop-first`' });
 });
+
+/** Write the take JSON and return the path where its master belongs. */
+function shopTake(ws, name, recorded = {}) {
+  const masters = join(ws, 'masters', 'shop');
+  mkdirSync(masters, { recursive: true });
+  const master = { width: 64, height: 64, fps: 30, duration: 2 };
+  writeFileSync(join(masters, `${name}.take.json`), JSON.stringify({ master, beats: {}, boxes: {}, ...recorded }));
+  return join(masters, `${name}.mp4`);
+}
+
+test('check fails an unreadable master even when the take JSON is valid', (t) => {
+  const [ws, project] = shop();
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  writeFileSync(join(project, 'scenarios', 'shop-first.mjs'), 'export const meta = { output: { width: 64 } };\nexport default async () => {};\n');
+  writeFileSync(shopTake(ws, 'shop-first'), '');
+
+  const r = dolly(ws, 'check', 'shop', 'shop-first', '--json');
+  assert.equal(r.code, 1, r.out || r.err);
+  const result = JSON.parse(r.out);
+  assert.equal(result.ready, false);
+  assert.equal(result.next, 'dolly record shop shop-first');
+  const [finding] = result.clips[0].failures;
+  assert.equal(finding.mode, 'take');
+  assert.equal(finding.check, 'master');
+  assert.match(finding.text, /cannot read the master/);
+  assert.equal(finding.fix, 'run `dolly record shop shop-first`');
+});
