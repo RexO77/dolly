@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOSEUP, parseSize, parseBackground, pngDensity, edgeColour, planFlat, planFilm, slug } from '../engine/closeup.mjs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CLOSEUP, closeupVideo, parseSize, parseBackground, pngDensity, edgeColour, planFlat, planFilm, slug } from '../engine/closeup.mjs';
+import { closeupTiming, flatPushScale, moveProgress, planFlatPush } from '../engine/closeup-frame.mjs';
 import { BACKDROPS } from '../engine/camera/grammar.mjs';
 import { compose } from '../engine/camera/compose.mjs';
 
@@ -91,6 +95,65 @@ test('the film look holds its magnification to what the source can give', () => 
   assert.ok(retina.want > retina.scale);
 });
 
+test('video timing rounds to a whole number of frames at each look’s rate', () => {
+  assert.deepEqual(closeupTiming('flat'), { fps: 30, frames: 120, seconds: 4, loop: false });
+  assert.deepEqual(closeupTiming('film', { loop: true }), { fps: 24, frames: 96, seconds: 4, loop: true });
+  assert.deepEqual(closeupTiming('film', { seconds: 1.27, fps: 20 }), { fps: 20, frames: 25, seconds: 1.25, loop: false });
+  assert.throws(() => closeupTiming('flat', { seconds: 0 }), /positive/);
+  assert.throws(() => closeupTiming('flat', { fps: Infinity }), /positive/);
+  assert.throws(() => closeupTiming('flat', { seconds: 0.08, loop: true }), /three for a loop/);
+});
+
+test('the flat push eases into and out of a move capped at the source density', () => {
+  const timing = { frames: 101, loop: false };
+  const move = planFlatPush({ want: 4 }, 8);
+  const at = (i) => flatPushScale(move, i, timing);
+  assert.equal(at(0), 4);
+  assert.equal(at(100), 4 * (1 + CLOSEUP.video.push));
+  assert.equal(at(50), (move.start + move.peak) / 2);
+  assert.ok(at(1) - at(0) < at(50) - at(49));
+  assert.ok(at(100) - at(99) < at(50) - at(49));
+
+  const capped = planFlatPush({ want: 5 }, 2);
+  assert.ok(capped.start < 2);
+  assert.equal(flatPushScale(capped, 100, timing), 2);
+  const nearlyCapped = planFlatPush({ want: 1.99 }, 2);
+  assert.equal(nearlyCapped.peak, 2);
+});
+
+test('loop timing retraces the move and meets its starting pose', () => {
+  const timing = { frames: 101, loop: true };
+  const move = planFlatPush({ want: 4 }, 8);
+  assert.equal(flatPushScale(move, 0, timing), flatPushScale(move, 100, timing));
+  assert.equal(flatPushScale(move, 50, timing), move.peak);
+  assert.ok(Math.abs(moveProgress(25, timing) - moveProgress(75, timing)) < 1e-12);
+  assert.ok(moveProgress(1, timing) < moveProgress(25, timing) / 25);
+});
+
+test('each video look draws all frames from a single capture and saves a poster', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'dolly-closeup-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const look of ['flat', 'film']) {
+    const grabs = [];
+    const source = {
+      kind: 'page', size: { w: 64, h: 48 }, maxDensity: 2,
+      async grab(rect, density) {
+        grabs.push(density);
+        const w = Math.round(rect.w * density);
+        const h = Math.round(rect.h * density);
+        return { data: new Uint8Array(w * h * 3).fill(160), w, h, density, x: rect.x * density, y: rect.y * density };
+      },
+    };
+    const out = join(dir, `${look}.mp4`);
+    const made = await closeupVideo({ source, look, size: '80x60', out, seconds: 1, fps: 3, loop: true });
+    assert.deepEqual(grabs, [look === 'flat' ? 2 : 1]);
+    assert.equal(made.frames, 3);
+    const png = await readFile(made.poster);
+    assert.equal(png.readUInt32BE(16), 80);
+    assert.equal(png.readUInt32BE(20), 60);
+  }
+});
+
 test('a background image stands in for the gradient behind the card', () => {
   const W = 8;
   const H = 6;
@@ -105,4 +168,29 @@ test('a background image stands in for the gradient behind the card', () => {
 test('file names come out tidy', () => {
   assert.equal(slug('https://example.com/pricing-.plans > li'), 'example-com-pricing-plans-li');
   assert.equal(slug('***'), 'closeup');
+});
+
+test('a background image passed as PNG data at another size is scaled to cover the frame', async () => {
+  const { deflateSync, crc32 } = await import('node:zlib');
+  const chunk = (type, body) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(type, 4, 'latin1');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])) >>> 0, 0);
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(4, 0);
+  ihdr.writeUInt32BE(2, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const rows = Buffer.alloc(2 * (1 + 4 * 3), 200);
+  rows[0] = 0;
+  rows[13] = 0;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  const bg = parseBackground(png, 16, 8);
+  assert.ok(bg.image, 'it comes back as an image, not the buffer');
+  assert.equal(bg.image.length, 16 * 8 * 3);
+  assert.equal(bg.image[0], 200);
 });

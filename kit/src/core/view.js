@@ -1,3 +1,5 @@
+import { CLOSEUP } from '../../../engine/closeup-frame.mjs';
+import { maxPickName } from '../../../engine/picks.mjs';
 import css from './toolbar.css?inline';
 import sans from '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2?url';
 import mono from '@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url';
@@ -80,17 +82,44 @@ export function view(shadow) {
                   <input id="image" type="file" accept="image/*" aria-label="Choose a background image">
                 </label>
                 <label for="padding">Padding</label>
-                <div class="padding"><input id="padding" type="number" min="0" max="256" step="1" placeholder="auto"><span>px</span></div>
+                <div class="padding"><input id="padding" type="number" min="0" max="${CLOSEUP.maxPadding}" step="1" placeholder="auto"><span>px</span></div>
                 <label class="window"><input id="window" type="checkbox"> Window frame</label>
               </div>
             </div>
             <footer>
               <button id="save" class="primary" type="button" disabled>Save PNG</button>
-              <button id="copy" type="button" disabled>Copy</button>
+              <button id="video" type="button" disabled hidden>Save video</button>
+              <button id="copy" type="button" disabled>Copy PNG</button>
             </footer>
+            <div class="pick-actions">
+              <button id="keep" type="button">Keep</button>
+              <button id="copy-pick" type="button">Copy pick</button>
+              <button id="copy-agent" type="button">Copy for agent</button>
+            </div>
             <p id="status" role="status"></p>
             <ul id="issues" hidden></ul>
           </div>
+          <details id="kept">
+            <summary id="kept-summary">Kept picks</summary>
+            <p id="kept-empty" hidden>No kept picks yet.</p>
+            <div id="kept-controls" hidden>
+              <select id="kept-list" aria-label="Kept pick"></select>
+              <form id="rename" class="pick-actions">
+                <input id="pick-name" aria-label="Pick name" type="text" maxlength="${maxPickName}" required>
+                <button type="submit">Rename</button>
+              </form>
+              <div class="pick-actions">
+                <button id="reshoot" type="button">Re-shoot</button>
+                <button id="delete-pick" type="button">Delete</button>
+              </div>
+              <div class="pick-actions">
+                <button id="copy-kept" type="button">Copy pick</button>
+                <button id="copy-kept-agent" type="button">Copy for agent</button>
+              </div>
+            </div>
+          </details>
+          <p id="pick-status" role="status"></p>
+          <textarea id="pick-text" aria-label="Pick text" readonly hidden></textarea>
         </div>
       </aside>
     </div>`;

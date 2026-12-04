@@ -64,8 +64,9 @@ Every legacy scenario into `~/Programming/dolly-clips/projects/*/scenarios/`, in
 
 ### 6. Close-ups
 Added 2026-12-04: sharp stills of a part of a UI, to post. `dolly closeup` renders a live page again at the pixel ratio the close-up needs (Chrome raises it on the open page, up to 8x), or takes any image (a native app's screenshot has what it has, and is never magnified past it), and frames it flat on a background or as a launch film's hero shot. 4K landscape by default.
-- Next: a picker on the page, clicked or dragged like a review tool, whose picks are saved so an agent can re-shoot them; short video loops of a close-up; Electron apps opened as pages.
-- Checks: [x] a part of a live page fills a 4K frame with text drawn at that size, not stretched; [x] an image is never magnified past its own pixels, and the command says when that holds the part smaller; [x] a person picks a part by clicking it on the page (Wrenly at `/?dolly`).
+- Three ways in: the toolbar in your own app (`<Dolly />`, the Vite plugin, `mount()`), `dolly open <url>` for sites you cannot change (you sign in yourself), and `dolly open --app` for desktop apps that allow Chromium remote debugging. The CLI is for agents and scripts.
+- Next: app mode checked on Windows and Linux; re-shooting kept picks inside a signed-in `dolly open` window from the CLI.
+- Checks: [x] a part of a live page fills a 4K frame with text drawn at that size, not stretched; [x] an image is never magnified past its own pixels, and the command says when that holds the part smaller; [x] a person picks a part by clicking it on the page (Wrenly at `/?dolly`); [x] flat and film close-ups save as four-second loops with PNG posters from the command line and the toolbar in `dolly open`; [x] an Electron window redraws a selection at 4x and 8x, and Dolly restores the window's pixel ratio after each capture; [x] keep three picks in Wrenly, re-shoot them with the CLI, and re-shoot after a page change.
 
 ### Later
 - Moment-anchored cameras (`{at: "click-1"}`), a jank and layout-shift gate on record, posters from `settle`.

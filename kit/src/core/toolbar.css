@@ -23,10 +23,13 @@
   --paper: oklch(0.9 0.004 106.4) !important;
   --muted: oklch(0.74 0.005 106.4) !important;
   --wash: oklch(0.93 0.03 78) !important;
+  --note: oklch(0.8 0.13 72) !important;
   --line: oklch(1 0 0 / 0.13) !important;
   --sans: "Dolly Hanken", system-ui, sans-serif !important;
   --mono: "Dolly Mono", ui-monospace, monospace !important;
 }
+
+:host([data-dolly-capturing]) { visibility: hidden !important; }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -87,7 +90,7 @@ button, select, input {
   letter-spacing: inherit;
 }
 
-button, select, input[type=number], .image, input[type=color] {
+button, select, input[type=number], input[type=text], .image, input[type=color] {
   min-height: 34px;
   min-width: 0;
   border: 1px solid transparent;
@@ -176,3 +179,15 @@ footer .primary { flex: 1; }
   font: 11px/16px var(--mono);
   white-space: nowrap;
 }
+
+.pick-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-actions button { padding-inline: 8px; }
+#kept { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 6px; }
+#kept-summary { width: fit-content; min-height: 30px; padding: 6px 4px; color: var(--paper); cursor: pointer; }
+#kept-controls { display: grid; gap: 6px; padding: 2px 0; }
+#pick-name { flex: 1; padding-inline: 8px; }
+#pick-status, #kept-empty { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#pick-status { margin-top: 6px; }
+#pick-status[data-error] { color: var(--note); }
+#pick-status:empty { display: none; }
+#pick-text { width: 100%; min-height: 90px; margin-top: 6px; padding: 6px; color: var(--paper); background: var(--well); border: 1px solid var(--line); border-radius: 6px; font: 11px var(--mono); }
