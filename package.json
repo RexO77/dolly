@@ -35,6 +35,7 @@
     "bin/",
     "cli/",
     "engine/",
+    "kit/open/",
     "studio/dist/",
     "templates/",
     "docs/*.md",

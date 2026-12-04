@@ -27,6 +27,28 @@ An image is never magnified past its pixels. When a part would need more than th
 
 Native apps are images. A Mac app captured on a Retina display has 2x, which holds a close-up of a panel well and a single button less well. Apps built on the web (most Electron apps) can be opened as pages instead, and then they render again like any page.
 
+## Open a site you cannot change
+
+Ask your coding agent:
+
+> Install Dolly and open https://... so I can sign in and take close-ups
+
+```bash
+dolly open https://example.com
+```
+
+Dolly opens the site in a visible window using your installed Google Chrome. Sign in there, including any SSO or two-factor steps. Click **Take close-up** and drag over the area you want. The picker shows where it saved the PNG. Close the window when you are done.
+
+The PNG contains the selected area at up to 8x, with each side capped at 16,384 pixels. Files go to `out/closeups/` in a Dolly workspace or to Downloads outside one. Use `--to DIR` to choose a folder. If a name is taken, Dolly adds `-2`, `-3`, and so on.
+
+Each hostname has its own Chrome profile. It holds session cookies and other browsing data and lives under one of these folders:
+
+- macOS, `~/Library/Application Support/dolly/profiles/`
+- Linux, `$XDG_DATA_HOME/dolly/profiles/` or `~/.local/share/dolly/profiles/`
+- Windows, `%LOCALAPPDATA%\dolly\profiles\`
+
+Use `--fresh` for an empty profile that is removed on close. Run `dolly open https://example.com --forget` to remove that host's saved profile, including its cookies. Use `--viewport 1200x800` to size the page or `--dark` to ask the site for dark mode.
+
 ## Name the part
 
 - A CSS selector, for a page: `".pricing"`, `"text=New issue"`, anything Playwright reads. The first match is scrolled into view and framed.
