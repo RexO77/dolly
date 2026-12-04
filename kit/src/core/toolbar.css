@@ -1,3 +1,11 @@
+/* While Dolly's window captures the screen, the toolbar steps out of the picture; this outranks the reset below. */
+:host([data-dolly-capturing]) {
+  visibility: hidden !important;
+}
+:host([data-dolly-capturing]) * {
+  visibility: hidden !important;
+}
+
 :host {
   all: initial !important;
   position: fixed !important;
