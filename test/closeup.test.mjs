@@ -66,7 +66,10 @@ test('a flat card fits the frame, never past the source\'s pixels, and pads with
   const subject = { x: 100, y: 100, w: 300, h: 40 };
   const sharp = planFlat(subject, size, { width: 3840, height: 2160, maxDensity: 8 });
   assert.deepEqual(sharp.region, subject);
-  assert.equal(sharp.pad, CLOSEUP.padding);
+  assert.equal(sharp.pad, 20, 'a 40px tall part gets half its height as padding');
+  assert.equal(planFlat({ x: 0, y: 0, w: 26, h: 26 }, size, { width: 3840, height: 2160, maxDensity: 8 }).pad, 13, 'a small chip is not lost in its margin');
+  assert.equal(planFlat({ x: 0, y: 0, w: 900, h: 600 }, size, { width: 3840, height: 2160, maxDensity: 8 }).pad, CLOSEUP.padding, 'a big panel gets the most');
+  assert.equal(planFlat(subject, size, { width: 3840, height: 2160, maxDensity: 8, padding: 40 }).pad, 40, 'a padding asked for wins');
   assert.ok(sharp.scale <= 8 && sharp.scale > 6, 'a small part on a live page goes close');
   const retina = planFlat(subject, size, { width: 3840, height: 2160, maxDensity: 2 });
   assert.equal(retina.scale, 2, 'a 2x screenshot is never magnified past 2x');

@@ -93,7 +93,7 @@ Use `--fresh` for an empty profile that is removed on close. Run `dolly open htt
 
 ## Looks
 
-**flat** (the default): the part, level and crisp, as a card on a background with a soft shadow. The card holds the part alone with `--padding` (32 CSS pixels) of its own edge colour around it, so nothing beside it is cut in half at the card's edge. `--context` fills that space with the real page instead. `--window` puts the card in a browser window.
+**flat** (the default): the part, level and crisp, as a card on a background with a soft shadow. The card holds the part alone with padding of its own edge colour around it (half the part's smaller side, 8 to 32 CSS pixels, or `--padding N`), so nothing beside it is cut in half at the card's edge. `--context` fills that space with the real page instead. `--window` puts the card in a browser window.
 
 **film**: a launch film's hero shot of the part, the same renderer `dolly film` uses: tilted back in a black void, text on a diagonal, light falling off into the dark. A still is read rather than glimpsed, so its focus is deeper than a film's: `--depth` runs from 0 (all in focus) to 1 (a launch film's thin focal plane), 0.4 by default.
 

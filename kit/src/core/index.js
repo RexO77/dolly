@@ -6,7 +6,7 @@ import { view } from './view.js';
 const key = 'dolly.closeup';
 const defaults = {
   look: 'flat', background: CLOSEUP.background, size: 'landscape',
-  padding: CLOSEUP.padding, window: false, from: '#2a2733', to: '#0f0e12',
+  padding: null, window: false, from: '#2a2733', to: '#0f0e12',
 };
 const mounts = new WeakMap();
 
@@ -20,6 +20,20 @@ function storedImage() {
     const data = localStorage.getItem(key + '.image');
     return data ? fetch(data).then((response) => response.blob()).catch(() => null) : Promise.resolve(null);
   } catch { return Promise.resolve(null); }
+}
+
+/** Save through Dolly's window when there is one (it writes the file and returns its path), else download. */
+async function save(blob, name) {
+  const hostSave = typeof window !== 'undefined' ? window.__dollyHost?.save : undefined;
+  if (!hostSave) {
+    download(blob, name);
+    return null;
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const { path } = await hostSave(btoa(binary), name);
+  return path;
 }
 
 function download(blob, name) {
@@ -202,7 +216,8 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
   function change(field) {
     const input = $(field);
     choices[field] = input.type === 'checkbox' ? input.checked : input.value;
-    if (field === 'padding') choices.padding = Math.round(Math.max(0, Math.min(256, Number(input.value) || 0)));
+    /* Empty is auto: the padding follows the part's size. */
+    if (field === 'padding') choices.padding = input.value === '' ? null : Math.round(Math.max(0, Math.min(256, Number(input.value) || 0)));
     storeChoices();
     updateFields();
     schedulePreview();
@@ -244,6 +259,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     exportController = new AbortController();
     const job = { pick, controller: exportController };
     const look = choices.look;
+    let savedTo = null;
     actions();
     $('status').textContent = 'Rendering full size…';
     const output = renderSnapshot(1, job);
@@ -256,9 +272,9 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
       } else {
         const { blob } = await output;
-        download(blob, `dolly-${look}.png`);
+        savedTo = await save(blob, `dolly-${look}.png`);
       }
-      $('status').textContent = kind === 'copy' ? 'Copied PNG.' : 'PNG saved.';
+      $('status').textContent = kind === 'copy' ? 'Copied PNG.' : savedTo ? `Saved to ${savedTo}` : 'PNG saved.';
     } catch (error) {
       $('status').textContent = error.name === 'NotAllowedError'
         ? 'Clipboard access was denied. Save the PNG instead.'

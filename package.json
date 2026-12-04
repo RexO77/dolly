@@ -38,7 +38,6 @@
     "bin/",
     "cli/",
     "engine/",
-    "kit/open/",
     "studio/dist/",
     "templates/",
     "docs/*.md",
@@ -66,7 +65,7 @@
     "media:site": "node site/scripts/media.mjs",
     "frames:site": "node site/scripts/frames.mjs",
     "test:kit": "node kit/test/fidelity.mjs",
-    "build:kit": "vite build --config kit/vite.config.mjs"
+    "build:kit": "vite build --config kit/vite.config.mjs && vite build --config kit/vite.open.config.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.63.0"

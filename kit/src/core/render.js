@@ -2,6 +2,27 @@ import { CLOSEUP, densityFor, filmCrop, planFilm, planFlat } from '../../../engi
 import { capture } from '../capture/index.js';
 import RenderWorker from './render.worker.js?worker&inline';
 
+/** Dolly's own Chrome window (`dolly open`) lends its capture: Chrome redraws the real tab at the scale asked, so nothing is lost to drawing the DOM. */
+const host = () => (typeof window !== 'undefined' ? window.__dollyHost : undefined);
+
+const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+/** A capture by the host window: the toolbar steps out of the picture while Chrome captures the screen under it. */
+async function hostCapture(target, { scale }) {
+  const rect = target instanceof Element ? target.getBoundingClientRect() : target;
+  const toolbar = document.querySelector('[data-dolly-kit]');
+  const was = toolbar?.style.visibility;
+  if (toolbar) toolbar.style.visibility = 'hidden';
+  await frames();
+  try {
+    const shot = await host().capture({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, { scale });
+    const blob = await (await fetch(`data:image/png;base64,${shot.png}`)).blob();
+    return { canvas: await createImageBitmap(blob), width: rect.width, height: rect.height, scale: shot.scale, issues: shot.issues ?? [] };
+  } finally {
+    if (toolbar) toolbar.style.visibility = was ?? '';
+  }
+}
+
 export function createRenderer(proxy) {
   const source = { kind: 'page', maxDensity: CLOSEUP.maxDensity };
   let pending = Promise.resolve();
@@ -11,7 +32,7 @@ export function createRenderer(proxy) {
     if (cached?.key === key && cached.target === target) return cached.result;
     const result = pending.then(() => {
       if (cached?.result !== result) signal.throwIfAborted();
-      return capture(rect, { scale, proxy });
+      return host() ? hostCapture(rect, { scale }) : capture(rect, { scale, proxy });
     });
     cached = { target, key, result };
     pending = result.catch(() => {

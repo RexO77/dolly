@@ -13,8 +13,9 @@ export const CLOSEUP = {
   sizes: { landscape: [3840, 2160], square: [2160, 2160], portrait: [2160, 2700] },
   /** How much of the frame the flat card may take, across and down. */
   fill: 0.8,
-  /** CSS pixels of the page kept around the subject on a flat card. */
+  /** The most space around the subject on a flat card, in CSS pixels; a small subject gets half its smaller side, never under `minPadding`. */
   padding: 32,
+  minPadding: 8,
   /** The film look's depth of field as a share of a launch film's: a still is read, not glimpsed. */
   depth: 0.4,
   /** The highest pixel ratio a page is rendered at, and the widest capture Chrome makes. */
@@ -61,7 +62,13 @@ export const clampRect = ({ x, y, w, h }, size) => {
  * keeps the real page around it instead. The scale fits the card to the
  * frame and is held to the source's density. Pure.
  */
-export function planFlat(subject, size, { width, height, padding = CLOSEUP.padding, context = false, maxDensity, window = false }) {
+/** The padding a subject gets unless one is asked for: half its smaller side, from minPadding up to padding, so a small chip is not lost in its own margin. */
+export function autoPadding(subject) {
+  return Math.round(Math.max(CLOSEUP.minPadding, Math.min(CLOSEUP.padding, Math.min(subject.w, subject.h) / 2)));
+}
+
+export function planFlat(subject, size, { width, height, padding, context = false, maxDensity, window = false }) {
+  padding ??= autoPadding(subject);
   const region = context ? clampRect({ x: subject.x - padding, y: subject.y - padding, w: subject.w + padding * 2, h: subject.h + padding * 2 }, size) : subject;
   const pad = context ? 0 : padding;
   const k = Math.min(width, height) / REFERENCE_HEIGHT;

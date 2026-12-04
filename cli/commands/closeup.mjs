@@ -30,7 +30,7 @@ export const flags = [
   ['--background BG', 'flat only: a name, a colour, two colours, or an image file'],
   ['--window', 'flat only: put the card in a browser window'],
   ['--area X,Y,W,H', 'the part to frame, in CSS pixels (points, for an image)'],
-  ['--padding N', 'flat only: space around the part on the card, in CSS pixels (default 32)'],
+  ['--padding N', 'flat only: space around the part on the card, in CSS pixels (default: half the part\'s smaller side, 8 to 32)'],
   ['--context', 'flat only: fill that space with the real page around the part, not its edge colour'],
   ['--depth N', 'film only: how shallow the focus is, 0 to 1 (default 0.4)'],
   ['--path P', 'a project\'s page to open (default /)'],

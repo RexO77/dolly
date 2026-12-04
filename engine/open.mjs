@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,8 @@ import { CLOSEUP, slug } from './closeup.mjs';
 import { readJson } from './files.mjs';
 import { expand, findRoot, loadWorkspace } from './workspace.mjs';
 
-const TOOLBAR = fileURLToPath(new URL('../kit/open/placeholder.js', import.meta.url));
+/* The toolbar, built as one classic script (npm run build:kit) so it runs on any site. */
+const TOOLBAR = fileURLToPath(new URL('../kit/dist/open.js', import.meta.url));
 const { version } = readJson(new URL('../package.json', import.meta.url));
 const { maxDensity: maxScale, maxCapture } = CLOSEUP;
 const windowsDevice = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
@@ -37,17 +38,40 @@ export function openProfilePath(url, { platform = process.platform, home = homed
   return path.join(data, 'dolly', 'profiles', name);
 }
 
+/** Whether a process is still running. */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+/**
+ * Hold a site's profile for one window at a time. The lock is a folder
+ * holding the owner's pid, so a lock left behind by a Dolly that was killed
+ * is cleared on the next open instead of blocking it.
+ */
 async function lockProfile(profile, hostname) {
   const dir = join(dirname(profile), '.locks');
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, basename(profile));
-  try {
-    await mkdir(lock, { mode: 0o700 });
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    throw new Error(`Dolly already has a window open for ${hostname}. Close it first. If Dolly was terminated and its Chrome window is closed, remove the empty lock folder at ${lock}`, { cause: error });
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await mkdir(lock, { mode: 0o700 });
+      await writeFile(join(lock, 'pid'), String(process.pid));
+      return () => rm(lock, { recursive: true, force: true });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const pid = Number(await readFile(join(lock, 'pid'), 'utf8').catch(() => ''));
+      if (attempt === 0 && (!pid || !alive(pid))) {
+        await rm(lock, { recursive: true, force: true });
+        continue;
+      }
+      throw new Error(`Dolly already has a window open for ${hostname}. Close it first`, { cause: error });
+    }
   }
-  return () => rmdir(lock);
 }
 
 export async function forgetOpenProfile(url) {
@@ -203,6 +227,8 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
     context = await launchPersistentChrome(profile, {
       headless: false,
       viewport: null,
+      /* The injected toolbar and its inline worker must run on sites with a strict Content-Security-Policy. */
+      bypassCSP: true,
       handleSIGINT: false,
       handleSIGTERM: false,
       // Restore session cookies without opening old tabs before the bridge is ready.
@@ -266,6 +292,7 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
         }),
       });
     });
+    if (!existsSync(TOOLBAR)) throw new Error('the toolbar is not built; run `npm run build:kit` in the Dolly repo');
     await context.addInitScript({ path: TOOLBAR });
 
     const page = await context.newPage();
