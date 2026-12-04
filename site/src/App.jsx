@@ -3,6 +3,7 @@ import { Stage } from './Stage.jsx';
 import { Commands, Prompt, Mark, CopyButton, Reel } from './parts.jsx';
 import { media, storedTheme } from './hooks.js';
 import { VideoPlayer } from './Player.jsx';
+import { Closeups } from './Closeups.jsx';
 
 const GITHUB = 'https://github.com/RexO77/dolly';
 const DOCS = `${import.meta.env.BASE_URL}docs/`;
@@ -97,6 +98,8 @@ export function App() {
             ))}
           </ul>
         </section>
+
+        <Closeups />
 
         <section className="block wrap" id="install" aria-labelledby="install-h">
           <h2 id="install-h" className="section-title">Set it up, then ask for your first clip.</h2>
