@@ -160,6 +160,7 @@ The spotlight is a wash: a warm paper colour at 72% over everything but the subj
 - [Scenarios](docs/scenarios.md): writing the take: `h`, the hand, `meta`, `direction`
 - [The camera](docs/camera.md): the camera file, its keyframes, washes and cuts, and the grammar
 - [Launch films](docs/film.md): launch mode, from recording for it to the shots, the Studio's film editor and the judge
+- [Close-ups](docs/closeup.md): one sharp still of a part of a UI, to post: a page rendered again at up to 8x, or any screenshot
 - [Workflow](docs/workflow.md): what each stage reads and writes, and re-cutting after a product change
 - [Workspaces](docs/workspaces.md): `dolly.json`, `project.json`, hooks and stills
 - [Agents](docs/agents.md): the skill, what an agent does, prompts

@@ -13,6 +13,7 @@ const GROUPS = [
   ['Start', ['init', 'doctor']],
   ['Make a clip', ['inspect', 'record', 'studio', 'render', 'deliver']],
   ['Make a launch film', ['film']],
+  ['Make a still', ['closeup']],
   ['More', ['list', 'direct', 'poster', 'stills']],
 ];
 

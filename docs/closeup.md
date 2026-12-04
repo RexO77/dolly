@@ -1,0 +1,73 @@
+# Close-ups
+
+`dolly closeup` makes one still of a part of a UI, ready to post: a 4K landscape PNG by default, sharp however close it goes.
+
+```bash
+dolly closeup https://example.com ".pricing"
+dolly closeup wrenly ".topbar-actions" --look film --dark
+dolly closeup shot.png --area 40,120,600,320 --background paper
+dolly closeup --screen --background "#2a2733,#0f0e12"
+```
+
+## Why it stays sharp
+
+A screenshot has the pixels it was taken with. Zoom into a button four times and every edge goes soft, because each pixel is now four pixels wide.
+
+A live page is different: Dolly renders it again. It opens the page once, then raises Chrome's pixel ratio on the open page to whatever the close-up needs (up to 8x) and captures only the part it frames. A button that fills a 4K frame is drawn at 4K, with real text, not stretched pixels.
+
+## What it can start from
+
+| Source | How sharp | How |
+| --- | --- | --- |
+| A web page | Up to 8x, rendered again | a URL, or a project's name (Dolly starts it, `--path` picks the page) |
+| A screenshot or image | What the file has: a Retina PNG is 2x | the file's path; a PNG's own pixel ratio is read from it, `--density` sets it otherwise |
+| The screen, on macOS | The display's: 2x on Retina | `--screen`: drag an area, or press space and click a window |
+
+An image is never magnified past its pixels. When a part would need more than the file has, the close-up shows it smaller and says so, rather than blurring it. A sharper source, or a smaller `--size`, fills more of the frame.
+
+Native apps are images. A Mac app captured on a Retina display has 2x, which holds a close-up of a panel well and a single button less well. Apps built on the web (most Electron apps) can be opened as pages instead, and then they render again like any page.
+
+## Name the part
+
+- A CSS selector, for a page: `".pricing"`, `"text=New issue"`, anything Playwright reads. The first match is scrolled into view and framed.
+- `--area x,y,w,h`, in CSS pixels for a page and points for an image (a 2x screenshot 2880 pixels wide is 1440 points wide).
+- Neither: the whole page, or the whole image.
+
+`dolly inspect <project>` lists a page's controls with their boxes, which helps find a selector or an area.
+
+## Looks
+
+**flat** (the default): the part, level and crisp, as a card on a background with a soft shadow. The card holds the part alone with `--padding` (32 CSS pixels) of its own edge colour around it, so nothing beside it is cut in half at the card's edge. `--context` fills that space with the real page instead. `--window` puts the card in a browser window.
+
+**film**: a launch film's hero shot of the part, the same renderer `dolly film` uses: tilted back in a black void, text on a diagonal, light falling off into the dark. A still is read rather than glimpsed, so its focus is deeper than a film's: `--depth` runs from 0 (all in focus) to 1 (a launch film's thin focal plane), 0.4 by default.
+
+## Backgrounds
+
+For the flat look, `--background` takes:
+
+- a name: `dusk` (the default), `ink`, `paper`, `wash`
+- one colour: `#1d1b22`
+- two colours, for a gradient from the top left: `#2a2733,#0f0e12`
+- an image file, which covers the frame: `--background ~/Pictures/wall.jpg`
+
+## Sizes
+
+`--size landscape` (3840x2160, the default), `square` (2160x2160), `portrait` (2160x2700), or any `WxH`, like `1200x630` for a link preview.
+
+## Where it goes
+
+In a workspace, `out/closeups/<page and part>-<look>.png`. Outside one, the current folder. `--to FILE` names it.
+
+## From Node
+
+```js
+import { closeup, pageSource, writePng } from '@nischalskanda/dolly';
+
+const source = await pageSource({ url: 'https://example.com', colorScheme: 'dark' });
+const subject = await source.measure('.pricing');
+const { frame, width, height, notes } = await closeup({ source, subject, look: 'flat', background: 'paper' });
+writePng(frame, width, height, 'pricing.png');
+await source.close();
+```
+
+`imageSource(path, {density})` reads an image the same way. Every number behind a close-up is in `CLOSEUP`, at the top of `engine/closeup.mjs`.

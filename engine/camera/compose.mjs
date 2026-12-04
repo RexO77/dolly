@@ -83,7 +83,8 @@ function blur(mask, w, h, sigma) {
  *   card   from cardAt(): {x, y, w, h, bar, radius, shadow: {alpha, blur, drop}}
  */
 export function compose(img, IW, IH, X, Y, card, bg, W, H) {
-  const out = new Uint8Array(backdrop(bg, W, H));
+  /* A background image (W x H, packed RGB) stands in for the gradient when the frame has one. */
+  const out = new Uint8Array(bg.image ?? backdrop(bg, W, H));
   const { x, y, w, h, bar } = card;
   const r = card.radius;
   const top = y - bar;
