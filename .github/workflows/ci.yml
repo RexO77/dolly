@@ -11,6 +11,7 @@ jobs:
   check:
     name: ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +34,18 @@ jobs:
 
       - name: Install ffmpeg and cwebp (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg webp
+        timeout-minutes: 12
+        # An apt mirror sometimes stalls for good; time each attempt out and try again rather than hang the job.
+        run: |
+          for attempt in 1 2 3; do
+            if sudo timeout 120 apt-get update -o Acquire::Retries=3 \
+              && sudo timeout 300 apt-get install -y --no-install-recommends -o Acquire::Retries=3 ffmpeg webp; then
+              break
+            fi
+            echo "apt attempt $attempt did not finish; trying again"
+            sleep 10
+          done
+          command -v ffmpeg && command -v cwebp
 
       - name: Install pnpm and yarn
         run: npm install -g pnpm@10 yarn@1
