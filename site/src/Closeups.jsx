@@ -84,16 +84,16 @@ export function Closeups() {
       </div>
       <div className="closeup-paths">
         <div>
+          <h3>In your app</h3>
+          <p>Add <code>&lt;Dolly /&gt;</code>, the Vite plugin, or <code>mount()</code>, and press Option+D. Click a part or drag an area, choose a look, background and size, then save or copy.</p>
+        </div>
+        <div>
+          <h3>On a site you visit</h3>
+          <p><code>dolly open &lt;url&gt;</code> opens a Chrome window with the same toolbar. Sign in yourself, then take close-ups there.</p>
+        </div>
+        <div>
           <h3>From the command line</h3>
-          <p>Give <code>dolly closeup</code> a URL and a selector. Run it yourself or from a script or agent.</p>
-        </div>
-        <div>
-          <h3>In your app <span>In development</span></h3>
-          <p>Add the toolbar with <code>&lt;Dolly /&gt;</code>, the Vite plugin, or <code>mount()</code>. Click a part or drag an area, choose a look, background and size, then save or copy.</p>
-        </div>
-        <div>
-          <h3>On a site you visit <span>In development</span></h3>
-          <p><code>dolly open &lt;url&gt;</code> opens a Chrome window. Sign in yourself and take a close-up from there.</p>
+          <p>Give <code>dolly closeup</code> a URL and a selector. Run it yourself, or from a script or an agent.</p>
         </div>
       </div>
     </section>
