@@ -174,7 +174,7 @@ export const direction = {
 
 | Key | What it does |
 | --- | --- |
-| `shots` | `[{box, from, to, hold = 0.9, spot = true}]`: lean in on `box` from beat `from` to beat `to`, plus `hold` seconds; `spot: false` leaves the wash off |
+| `shots` | `[{box, from, to, hold = 0.9, spot}]`: lean in on `box` from beat `from` to beat `to`, plus `hold` seconds; `spot: true` lays the wash over everything but `box` (off by default) |
 | `sync` | `{beat, box, threshold = 1.5}`: re-time every beat by one real change, the first frame after `beat` where `box` changes |
 | `resync` | `[{beat, box, window = 2.5, threshold = 2}]`: pin single beats the same way, for a beat the scenario can only notice late |
 | `cut` | `{from, fromOffset, to, toOffset, fade = 0.25}`: take out the stretch between two beats (a spinner, a wait) with a crossfade; beats inside it land where the crossfade ends, and later beats move up |

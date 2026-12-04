@@ -152,7 +152,7 @@ Every clip follows one direction, with its numbers in one place (`engine/camera/
 3. **Let it play.** The camera keeps still while the product changes.
 4. **Pull back and hold.** Spring back to wide and hold, so the result is seen in context.
 
-The spotlight is a wash: a warm paper colour at 72% over everything but the subject. There is no ring and no cursor. A clip can also sit in a frame: a card on a background that grows to fill the clip as the camera leans in. See [docs/camera.md](docs/camera.md).
+There is no spotlight, no ring and no cursor: the lean alone says where to look. A shot can still ask for the wash (a warm paper colour at 72% over everything but the subject) with `spot: true`. A clip can also sit in a frame: a card on a background that grows to fill the clip as the camera leans in. See [docs/camera.md](docs/camera.md).
 
 ## Docs
 

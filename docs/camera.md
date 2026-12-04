@@ -78,7 +78,7 @@ Every clip follows one direction. Its numbers live in `engine/camera/grammar.mjs
 3. **Let it play.** The camera stays still while the product changes.
 4. **Pull back and hold.** Spring back to wide once the change is done (1.2s), and hold, so the finished state is seen in context.
 
-Two subjects too close together for a pull back and a new lean get a hop: straight across in `HOP`, 0.6s or more, with the wash crossfading so it never lifts between them. A shot's wash comes up 0.15s before the lean settles and fades as the camera pulls back.
+Two subjects too close together for a pull back and a new lean get a hop: straight across in `HOP`, 0.6s or more. There is no wash by default: a shot gets one only with `spot: true`, and then it comes up 0.15s before the lean settles, crossfades across a hop from a shot that also has one, and fades as the camera pulls back.
 
 | Constant | Value | |
 | --- | --- | --- |

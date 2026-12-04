@@ -10,9 +10,10 @@
  *   4. pull back: spring out to the wide view once it is done, and hold, so
  *      the finished state is seen in context.
  *
- * No cursor. A spotlight is the wash alone (a fixed warm paper colour laid
- * over everything but the subject), never a drawn ring. It may ride a
- * lean-in and fade as the camera pulls back.
+ * No cursor, and no spotlight by default: the lean alone says where to look.
+ * The owner removed the wash from every clip (2026-11-02); a shot only gets
+ * one when it asks with `spot: true`. A spotlight is the wash alone (a fixed
+ * warm paper colour laid over everything but the subject), never a drawn ring.
  */
 
 /** How far a lean goes in. Past it, text softens and the product loses its context. */
@@ -72,7 +73,7 @@ const r3 = (n) => Math.round(n * 1000) / 1000;
 /**
  * A camera spec in the grammar, from a take's beats and boxes.
  *
- * Each shot `{box, from, to, hold, spot}` leans in on `box` so it has
+ * Each shot `{box, from, to, hold, spot?}` leans in on `box` so it has
  * settled SETTLE before beat `from`, stays through beat `to` plus `hold`,
  * then pulls back. When there is no room to pull back and lean in again
  * before the next shot, the camera hops straight across instead, and the
@@ -108,16 +109,17 @@ export function shots(list, { at, boxes, length }) {
       camera.push({ t: r3(leanAt), wide: true });
       camera.push({ t: r3(leanAt + SPRING), focus });
     }
-    if (s.spot !== false) {
+    if (s.spot === true) {
       const last = spots[spots.length - 1];
-      if (hopAt !== null && last) {
+      /* A hop crossfades the wash only from a shot that had one; otherwise this shot's wash starts on its own. */
+      if (hopAt !== null && last && prev?.spot) {
         last.out = r3(hopAt + 0.1);
         spots.push({ ...focus, in: r3(hopAt), out: r3(holdTo), fade: 0.5 });
       } else {
         spots.push({ ...focus, in: r3(settled - 0.15), out: r3(holdTo), fade: 0.45 });
       }
     }
-    prev = { focus, holdTo };
+    prev = { focus, holdTo, spot: s.spot === true };
   }
   if (prev) {
     camera.push({ t: r3(prev.holdTo), focus: prev.focus });

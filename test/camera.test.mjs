@@ -54,6 +54,22 @@ test('shots follow the grammar: establish, lean, hold through the change, pull b
   assert.ok(lean.t1 <= beats.open, 'the lean settles before the change starts');
 });
 
+test('the wash is opt-in, and a hop only carries it on from a shot that had one', () => {
+  const boxes = { a: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, b: { x: 0.5, y: 0.1, w: 0.2, h: 0.2 }, c: { x: 0.1, y: 0.6, w: 0.2, h: 0.2 } };
+  const beats = { a0: 2, a1: 3, b0: 3.6, b1: 4.4, c0: 5, c1: 6 };
+  const opts = { at: (k) => beats[k], boxes, length: 10 };
+  const list = [
+    { box: 'a', from: 'a0', to: 'a1', hold: 0.3 },
+    { box: 'b', from: 'b0', to: 'b1', hold: 0.3 },
+    { box: 'c', from: 'c0', to: 'c1', hold: 0.3 },
+  ];
+  assert.equal(shots(list, opts).spec.spots.length, 0, 'no shot asked for a wash');
+  const mixed = shots([{ ...list[0], spot: true }, list[1], { ...list[2], spot: true }], opts).spec.spots;
+  assert.equal(mixed.length, 2);
+  assert.ok(mixed[0].out < beats.b0, 'the first wash ends with its own shot, not across the one without');
+  assert.ok(mixed[1].in > beats.b1, 'the last wash starts with its own shot');
+});
+
 test('the spring as a curve stays within 1.1% of the grammar spring and never overshoots; springs land on the move\'s end', async () => {
   const { cubicBezier, bouncySpring, progress } = await import('../engine/camera/math.mjs');
   const { SPRING_CURVE } = await import('../engine/camera/grammar.mjs');

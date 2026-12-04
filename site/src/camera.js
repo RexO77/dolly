@@ -23,7 +23,9 @@ export const FEELS = {
 
 /** The camera spec for a direction: {lean, feel, wash, frame}. */
 export function direct(tour, { lean = LEAN_Z, feel = 'spring', wash = true, frame = null }) {
-  const { spec } = shots(tour.shots, { at: (label) => tour.beats[label], boxes: tour.boxes, length: tour.master.duration });
+  /* Wash is opt-in per shot, so the switch asks for it on every shot of the tour. */
+  const list = wash ? tour.shots.map((s) => ({ ...s, spot: true })) : tour.shots;
+  const { spec } = shots(list, { at: (label) => tour.beats[label], boxes: tour.boxes, length: tour.master.duration });
   const key = FEELS[feel].key;
   const camera = spec.camera.map((k, i) => ({ ...k, ...(i > 0 ? key : {}), ...(k.focus ? { z: lean } : {}) }));
   const out = normalizeSpec({ camera, spots: wash ? spec.spots : [] });
