@@ -288,7 +288,7 @@ export async function buildDocs(root, base) {
       isDir ? '' : `<a href="${GITHUB}/blob/${BRANCH}/${file}?plain=1">View the markdown</a>`,
     ].filter(Boolean).join('');
     const pager = `<nav class="pager" aria-label="Pages">${prev ? `<a class="prev" href="${prev.url}"><span>${ICON_BACK} Previous</span><b>${escape(prev.page.nav)}</b></a>` : '<span></span>'}${next ? `<a class="next" href="${next.url}"><span>Next ${ICON_ARROW}</span><b>${escape(next.page.nav)}</b></a>` : '<span></span>'}</nav>`;
-    const copyAI = `<button type="button" class="copy-ai" data-copy-ai="${d.url}index.md" title="Copy this page as Markdown">${ICON_COPY}${ICON_OK}<span data-copy-ai-label aria-live="polite">Copy for AI</span></button>`;
+    const copyAI = `<button type="button" class="copy-ai" data-copy-ai="${d.url}index.md" title="Copy this page as Markdown">${ICON_COPY}${ICON_OK}<span data-copy-ai-label aria-live="polite">Copy for AI</span></button><a class="copy-ai-open" href="${d.url}index.md" target="_blank" rel="noopener" data-copy-ai-open hidden>Open the Markdown</a>`;
     const main = `<p class="kicker">${escape(d.page.group)}</p><h1>${escape(d.title)}</h1><div class="doc-links">${links}${copyAI}</div><article class="prose">${d.html}</article>${pager}`;
     return { ...d, main, toc: tocHtml(d.toc), headings: d.toc, sidebar: sidebar(base, d.page) };
   });

@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { motion, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring } from 'motion/react';
+import { motion, useMotionValue, useMotionValueEvent, useSpring } from 'motion/react';
+
+/* The reader's reduced-motion setting, kept current if they change it with the page open. */
+function useReducedMotion() {
+  const query = '(prefers-reduced-motion: reduce)';
+  const [reduce, setReduce] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const change = () => setReduce(media.matches);
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  return reduce;
+}
 
 /*
  * Mount: place the dot at the reader's position without an entrance.
@@ -174,6 +187,9 @@ export function RailToc({ items }) {
     const hash = `#${items[index].id}`;
     if (location.hash !== hash) history.pushState(null, '', hash);
     window.scrollTo({ top: heading.getBoundingClientRect().top + scrollY - RAIL.offset, behavior: instant ? 'instant' : 'smooth' });
+    /* Move focus to the heading, as following the link natively would, so the next Tab continues from there. */
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
   };
 
   const active = Math.max(0, reached - 1);
