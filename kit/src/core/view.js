@@ -1,3 +1,4 @@
+import { CLOSEUP } from '../../../engine/closeup-frame.mjs';
 import css from './toolbar.css?inline';
 import sans from '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2?url';
 import mono from '@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url';
@@ -80,12 +81,13 @@ export function view(shadow) {
                   <input id="image" type="file" accept="image/*" aria-label="Choose a background image">
                 </label>
                 <label for="padding">Padding</label>
-                <div class="padding"><input id="padding" type="number" min="0" max="256" step="1" placeholder="auto"><span>px</span></div>
+                <div class="padding"><input id="padding" type="number" min="0" max="${CLOSEUP.maxPadding}" step="1" placeholder="auto"><span>px</span></div>
                 <label class="window"><input id="window" type="checkbox"> Window frame</label>
               </div>
             </div>
             <footer>
               <button id="save" class="primary" type="button" disabled>Save PNG</button>
+              <button id="video" type="button" disabled hidden>Save video</button>
               <button id="copy" type="button" disabled>Copy</button>
             </footer>
             <p id="status" role="status"></p>

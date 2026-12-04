@@ -28,6 +28,8 @@
   --mono: "Dolly Mono", ui-monospace, monospace !important;
 }
 
+:host([data-dolly-capturing]) { visibility: hidden !important; }
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 

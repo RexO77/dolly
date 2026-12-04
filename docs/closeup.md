@@ -1,6 +1,6 @@
 # Close-ups
 
-Dolly makes a still of a part of your UI. Add the toolbar to your app, pick on the page, and save or copy a 4K PNG.
+Dolly makes a still or a short video of a part of your UI. Add the toolbar to your app, pick on the page, and save or copy a 4K PNG. Video export needs `dolly open` or the command line.
 
 ```sh
 npm i @nischalskanda/dolly
@@ -34,14 +34,17 @@ To try the toolbar in Wrenly, run `npm run build:kit` and `node examples/demo/ap
 
 ## Command line
 
-For agents and scripts, use `dolly closeup` to make a still from a live page, an image, or the screen.
+For agents and scripts, use `dolly closeup` to make a still or a video from a live page, an image, or the screen.
 
 ```bash
 dolly closeup https://example.com ".pricing"
 dolly closeup wrenly ".topbar-actions" --look film --dark
+dolly closeup wrenly ".topbar-actions" --look film --dark --video --seconds 4 --loop
 dolly closeup shot.png --area 40,120,600,320 --background paper
 dolly closeup --screen --background "#2a2733,#0f0e12"
 ```
+
+`--video` writes a silent H.264 MP4 next to its PNG poster. The poster shows the opening frame. Videos run for 4 seconds by default. Use `--seconds N` to set the length and `--loop` to ease back to the opening view. Flat video pushes slowly in at 30 fps. Film video follows the launch camera's drift at 24 fps with motion blur, grain, and the launch film's depth of field. Each video uses one capture at the density the move needs.
 
 ## Why it stays sharp
 
@@ -71,9 +74,9 @@ Ask your coding agent:
 dolly open https://example.com
 ```
 
-Dolly opens the site in a visible window using your installed Google Chrome. Sign in there, including any SSO or two-factor steps. Click **Take close-up** and drag over the area you want. The picker shows where it saved the PNG. Close the window when you are done.
+Dolly opens the site in a visible window using your installed Google Chrome. Sign in there, including any SSO or two-factor steps. Open Dolly, then click **Pick a part** and click an element or drag over the area you want. Choose **Save PNG** for a still or **Save video** for a four-second loop and its PNG poster. The toolbar shows the render progress and saved path. Close the window when you are done.
 
-The PNG contains the selected area at up to 8x, with each side capped at 16,384 pixels. Files go to `out/closeups/` in a Dolly workspace or to Downloads outside one. Use `--to DIR` to choose a folder. If a name is taken, Dolly adds `-2`, `-3`, and so on.
+Dolly captures the selected area at up to 8x, with each side capped at 16,384 pixels. Files go to `out/closeups/` in a Dolly workspace or to Downloads outside one. Use `--to DIR` to choose a folder. If a name is taken, Dolly adds `-2`, `-3`, and so on.
 
 Each hostname has its own Chrome profile. It holds session cookies and other browsing data and lives under one of these folders:
 
@@ -109,6 +112,7 @@ For the flat look, `--background` takes:
 ## Sizes
 
 `--size landscape` (3840x2160, the default), `square` (2160x2160), `portrait` (2160x2700), or any `WxH`, like `1200x630` for a link preview.
+Video widths and heights must both be even.
 
 ## Where it goes
 
@@ -117,12 +121,13 @@ In a workspace, `out/closeups/<page and part>-<look>.png`. Outside one, the curr
 ## From Node
 
 ```js
-import { closeup, pageSource, writePng } from '@nischalskanda/dolly';
+import { closeup, closeupVideo, pageSource, writePng } from '@nischalskanda/dolly';
 
 const source = await pageSource({ url: 'https://example.com', colorScheme: 'dark' });
 const subject = await source.measure('.pricing');
 const { frame, width, height, notes } = await closeup({ source, subject, look: 'flat', background: 'paper' });
 writePng(frame, width, height, 'pricing.png');
+await closeupVideo({ source, subject, look: 'flat', out: 'pricing-loop.mp4', loop: true });
 await source.close();
 ```
 

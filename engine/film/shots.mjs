@@ -108,6 +108,12 @@ export function focusAt(shot, t) {
   return at;
 }
 
+/** Moments across a frame's shutter, in fractions of a frame from its centre. */
+export function shutterOffsets({ subframes, shutter }) {
+  const n = Math.max(1, subframes);
+  return Array.from({ length: n }, (_, i) => ((i + 0.5) / n - 0.5) * shutter);
+}
+
 /**
  * The camera and the look at shot time `t`, for an OW x OH frame: the
  * camera, the focus on the plane, the blur that puts the far edge at the

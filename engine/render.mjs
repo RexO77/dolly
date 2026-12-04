@@ -71,12 +71,12 @@ function writePoster(frame, OW, OH, poster) {
 
 /** Render workers, one frame per job. Frames go to a free worker, or wait for one. */
 export class WorkerPool {
-  constructor(size, script = new URL('./camera/worker.mjs', import.meta.url)) {
+  constructor(size, script = new URL('./camera/worker.mjs', import.meta.url), workerData) {
     this.idle = [];
     this.waiting = [];
     this.jobs = new Map();
     this.workers = Array.from({ length: size }, () => {
-      const worker = new Worker(script);
+      const worker = new Worker(script, { workerData });
       worker.on('message', ({ id, out }) => {
         const job = this.jobs.get(id);
         this.jobs.delete(id);
@@ -98,12 +98,12 @@ export class WorkerPool {
     else this.idle.push(worker);
   }
 
-  /** Run one frame; `task.src` is transferred to the worker, not copied. */
+  /** Run one frame and transfer `task.src` when the task carries pixels. */
   async run(id, task) {
     const worker = this.idle.pop() ?? (await new Promise((resolve) => this.waiting.push(resolve)));
     return new Promise((resolve, reject) => {
       this.jobs.set(id, { resolve, reject });
-      worker.postMessage({ id, ...task }, [task.src]);
+      worker.postMessage({ id, ...task }, task.src ? [task.src] : []);
     });
   }
 
