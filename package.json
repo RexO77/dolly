@@ -57,7 +57,8 @@
     "build:site": "vite build --config site/vite.config.mjs",
     "dev:site": "vite --config site/vite.config.mjs --port 4850",
     "media:site": "node site/scripts/media.mjs",
-    "frames:site": "node site/scripts/frames.mjs"
+    "frames:site": "node site/scripts/frames.mjs",
+    "test:kit": "node kit/test/fidelity.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.63.0"
