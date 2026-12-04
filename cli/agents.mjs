@@ -10,7 +10,7 @@
  * `npx skills add RexO77/dolly` finds skill/SKILL.md as it is: the skills CLI
  * looks one folder down from a repo's root.
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve, sep } from 'node:path';
 import { PACKAGE } from '../engine/config.mjs';
@@ -40,7 +40,7 @@ export function skillTargets({ env = process.env, home = homedir() } = {}) {
   ];
 }
 
-/** Whether `dir` holds Dolly's skill (a SKILL.md named dolly), so it is ours to replace. */
+/** Whether a link points at a directory with a skill named dolly. */
 function isDollySkill(dir) {
   try {
     return /^name:\s*dolly\s*$/m.test(readFileSync(join(dir, 'SKILL.md'), 'utf8'));
@@ -49,11 +49,23 @@ function isDollySkill(dir) {
   }
 }
 
+/** Whether an existing folder is a current copy of Dolly's single-file skill. */
+function isCurrentCopy(target, source) {
+  try {
+    return [target, source].every((dir) => {
+      const [file, ...others] = readdirSync(dir, { withFileTypes: true });
+      return file?.name === 'SKILL.md' && file.isFile() && others.length === 0;
+    }) && readFileSync(join(target, 'SKILL.md')).equals(readFileSync(join(source, 'SKILL.md')));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Put the skill at `target`: a link to `source`, or a copy with `copy`.
- * Replaces only an earlier Dolly skill (or a link that leads nowhere), and
- * leaves anything else alone. Returns {action, why}: action is 'linked',
- * 'copied', 'kept' (already linked to `source`) or 'left' (something else is there).
+ * Replaces only links to Dolly's skill or links that lead nowhere.
+ * Returns {action, why}: action is 'linked', 'copied', 'kept' (already
+ * installed as requested) or 'left' (something else is there).
  */
 export function installSkill(target, { source = SKILL, copy = false } = {}) {
   const stat = lstatSync(target, { throwIfNoEntry: false });
@@ -65,9 +77,8 @@ export function installSkill(target, { source = SKILL, copy = false } = {}) {
     rmSync(target);
     replaced = true;
   } else if (stat) {
-    if (!stat.isDirectory() || !isDollySkill(target)) return { action: 'left', why: 'something that is not Dolly\'s skill is already there' };
-    rmSync(target, { recursive: true });
-    replaced = true;
+    if (copy && stat.isDirectory() && isCurrentCopy(target, source)) return { action: 'kept', why: 'it already contains this Dolly\'s skill' };
+    return { action: 'left', why: 'an existing file or folder is already there' };
   }
   mkdirSync(dirname(target), { recursive: true });
   if (copy) cpSync(source, target, { recursive: true });

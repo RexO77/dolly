@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installSkill, SKILL } from '../cli/agents.mjs';
 import { parse } from '../cli/util.mjs';
 import { aliasFor, framework, scriptPort, startCommand } from '../cli/product.mjs';
 
@@ -96,6 +97,30 @@ test('setup, in a product repo, makes a workspace beside it, adds it, links the 
   assert.match(again.out, /using the workspace in .*dolly-clips/);
   assert.match(again.out, /shop is already in the workspace/);
   assert.match(again.out, /already has Dolly's skill/);
+});
+
+test('setup keeps a copied skill and leaves a skill folder with user files alone', (t) => {
+  const root = scratch();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = join(root, 'dolly');
+  const skill = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
+  assert.equal(installSkill(target, { copy: true }).action, 'copied');
+  const notes = join(target, 'custom-notes.md');
+  writeFileSync(notes, 'My notes\n');
+
+  for (const copy of [false, true]) {
+    const result = installSkill(target, { copy });
+    assert.equal(result.action, 'left');
+    assert.ok(lstatSync(target).isDirectory());
+    assert.equal(readFileSync(notes, 'utf8'), 'My notes\n');
+    assert.equal(readFileSync(join(target, 'SKILL.md'), 'utf8'), skill);
+  }
+
+  rmSync(notes);
+  assert.equal(installSkill(target, { copy: true }).action, 'kept');
+  writeFileSync(join(target, 'SKILL.md'), `${skill}\nMy custom instructions\n`);
+  assert.equal(installSkill(target, { copy: true }).action, 'left');
+  assert.match(readFileSync(join(target, 'SKILL.md'), 'utf8'), /My custom instructions/);
 });
 
 test('init makes a workspace once, and refuses to make another inside it', () => {

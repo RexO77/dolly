@@ -110,9 +110,9 @@ export default async function setup({ flags: options, ui }) {
       const { action, why } = installSkill(target.dir, { copy });
       const where = displayPath(target.dir);
       const who = target.agent === 'Claude Code' && existsSync(join(homedir(), '.cursor')) ? 'Claude Code and Cursor' : target.agent;
-      if (action === 'left') ui.note(`left ${where} alone: ${why}`, `${who} will not see Dolly's skill until it is moved`, { indent: 0 });
-      else if (action === 'kept') ui.ok(`${who} already has Dolly's skill`, `${where} links to this Dolly`, { indent: 0 });
-      else ui.ok(`${action} Dolly's skill to ${where}`, [why, copy ? 'a copy, since this Dolly runs from npx; once it is installed, `dolly setup` links it instead' : `${who} reads it in new sessions`], { indent: 0 });
+      if (action === 'left') ui.note(`left ${where} alone: ${why}`, 'to install the skill here, move it aside and run `dolly setup` again', { indent: 0 });
+      else if (action === 'kept') ui.ok(`${who} already has Dolly's skill`, `${where}: ${why}`, { indent: 0 });
+      else ui.ok(`${action} Dolly's skill to ${where}`, [why, copy ? 'a copy, since this Dolly runs from npx' : `${who} reads it in new sessions`], { indent: 0 });
     }
   }
 
