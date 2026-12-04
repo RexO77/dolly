@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Capture fidelity</title>
+<link rel="stylesheet" href="./style.css">
+<main>
+  <section id="font"><strong>Fine edges at four times</strong><div><em>Live text stays sharp.</em> 01 · 08 · 64</div></section>
+  <section id="images">
+    <img alt="Direct CORS image" id="cors">
+    <img alt="Proxied image" id="proxied">
+    <div id="background"></div>
+    <svg width="56" height="56" viewBox="0 0 56 56"><image id="svg-image" width="56" height="56"/></svg>
+    <picture><source id="picture-dense" media="(min-resolution: 3dppx)" type="image/svg+xml"><source id="picture-source" media="(min-width: 500px)" type="image/svg+xml"><img alt="Responsive picture" id="picture-image"></picture>
+    <img alt="Responsive image" id="responsive">
+  </section>
+  <section id="media">
+    <video width="100" height="68" muted playsinline></video>
+    <canvas id="paint" width="100" height="68"></canvas>
+    <canvas id="gl" width="100" height="68"></canvas>
+  </section>
+  <section id="frames"><iframe title="Same-origin frame" src="./frame.html"></iframe><iframe title="Cross-origin frame" id="external-frame"></iframe></section>
+  <section id="effects">
+    <div class="glass">Backdrop</div><div class="blend">Blend</div><div class="filter">Filter</div>
+    <div class="mask"></div><div class="clip"></div><div class="transform"></div>
+  </section>
+  <section id="scroll"><div class="scroller"><div class="sticky">Still at the top</div><div class="stripe"></div><div class="stripe"></div><div class="stripe"></div></div><div class="fixed">Fixed</div></section>
+  <section id="controls"><input id="live-text" value="Initial"><label><input type="checkbox"> Done</label><textarea>Old</textarea><select><option>Initial</option><option>Live</option></select></section>
+  <section id="shadow"><capture-card><span>Slotted text</span></capture-card></section>
+  <section id="theme"><div>Resolved color and pseudo content</div></section>
+  <section id="transformed"><span>Rotated root</span></section>
+  <section id="area"><span>Viewport crop</span><span>More than one element</span></section>
+</main>
+<div data-dolly-kit></div>
+<script type="module" src="./fixtures.js"></script>

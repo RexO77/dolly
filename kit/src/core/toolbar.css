@@ -1,0 +1,178 @@
+/* While Dolly's window captures the screen, the toolbar steps out of the picture; this outranks the reset below. */
+:host([data-dolly-capturing]) {
+  visibility: hidden !important;
+}
+:host([data-dolly-capturing]) * {
+  visibility: hidden !important;
+}
+
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+  color-scheme: dark !important;
+  --page: oklch(0.165 0.006 301) !important;
+  --well: oklch(0.192 0.007 301) !important;
+  --tile: oklch(0.222 0.008 301) !important;
+  --hover: oklch(0.248 0.008 301) !important;
+  --stage: oklch(0.115 0.004 301) !important;
+  --paper: oklch(0.9 0.004 106.4) !important;
+  --muted: oklch(0.74 0.005 106.4) !important;
+  --wash: oklch(0.93 0.03 78) !important;
+  --line: oklch(1 0 0 / 0.13) !important;
+  --sans: "Dolly Hanken", system-ui, sans-serif !important;
+  --mono: "Dolly Mono", ui-monospace, monospace !important;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.dock {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  color: var(--paper);
+  font: 450 13px/1.35 var(--sans);
+  letter-spacing: -0.01em;
+  pointer-events: auto;
+}
+
+.dock:has(aside:not([hidden])) { width: min(320px, calc(100vw - 24px)); }
+
+aside, .toggle {
+  background: var(--page);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px -8px #0009;
+  animation: appear 120ms ease-out both;
+}
+
+aside {
+  width: 100%;
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+@keyframes appear {
+  from { opacity: 0.65; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+header, footer, .selection, .navigation, .brand { display: flex; align-items: center; }
+header { justify-content: space-between; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line); }
+.brand { gap: 7px; font-size: 15px; font-weight: 650; }
+.brand svg { color: var(--wash); }
+.body { padding: 12px; overflow: auto; overscroll-behavior: contain; }
+p { margin: 0; }
+#empty { display: grid; gap: 10px; }
+#empty p, #picking p { color: var(--muted); }
+#picking { display: grid; gap: 6px; }
+#cancel { justify-self: start; margin-top: 2px; }
+
+button, select, input {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button, select, input[type=number], .image, input[type=color] {
+  min-height: 34px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--tile);
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 11px;
+  font-weight: 620;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+button:hover:enabled, select:hover { background: var(--hover); }
+button:disabled { opacity: 0.46; cursor: default; }
+:focus-visible { outline: 2px solid var(--wash); outline-offset: 2px; }
+.primary { background: var(--wash); color: var(--page); }
+.primary:hover:enabled { background: var(--paper); }
+.icon { width: 34px; padding: 0; }
+header .icon { background: transparent; }
+.toggle { width: 44px; height: 44px; padding: 0; border-radius: 12px; color: var(--wash); }
+
+#editor { display: grid; gap: 10px; }
+.selection { gap: 5px; }
+#subject { flex: 1; min-width: 0; color: var(--muted); font: 11px/1.4 var(--mono); overflow-wrap: anywhere; }
+.navigation { gap: 4px; }
+#repick { margin-left: 2px; }
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: var(--ratio, 1.7778);
+  max-height: min(220px, 36dvh);
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--stage);
+}
+.stage img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+#preview-state {
+  position: absolute;
+  max-width: 90%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--page);
+  color: var(--muted);
+  text-align: center;
+}
+#preview-state:empty, #status:empty { display: none; }
+.settings { display: grid; grid-template-columns: minmax(64px, 0.7fr) minmax(0, 1.5fr); align-items: center; gap: 6px 10px; }
+.settings > label { color: var(--muted); }
+.settings .flat { grid-column: 1 / -1; grid-template-columns: subgrid; }
+select { width: 100%; padding: 3px 7px; color: var(--paper); }
+.colours, .image { grid-column: 2; }
+.colours { display: flex; gap: 6px; }
+input[type=color] { width: 44px; padding: 4px; cursor: pointer; }
+.image { position: relative; display: grid; place-items: center; padding: 4px 8px; border-color: var(--line); border-style: dashed; cursor: pointer; overflow-wrap: anywhere; }
+.image:focus-within { outline: 2px solid var(--wash); outline-offset: 2px; }
+.image input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.padding { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 11px var(--mono); }
+.padding input { width: 65px; padding-left: 8px; color: var(--paper); }
+.window { grid-column: 2; display: flex; gap: 6px; align-items: center; min-height: 30px; cursor: pointer; }
+.window input { accent-color: var(--wash); margin: 0; }
+footer { gap: 6px; }
+footer button { min-height: 38px; }
+footer .primary { flex: 1; }
+#status, #issues { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#issues { margin: 0; padding: 0 0 0 15px; }
+
+.picker { position: fixed; inset: 0; pointer-events: auto; cursor: crosshair; touch-action: none; outline: none; }
+#outline { position: fixed; outline: 1px solid var(--wash); background: oklch(0.93 0.03 78 / 0.09); }
+#measure {
+  position: absolute;
+  left: 0;
+  color: var(--wash);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 5px;
+  font: 11px/16px var(--mono);
+  white-space: nowrap;
+}
