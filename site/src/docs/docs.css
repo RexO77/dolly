@@ -60,7 +60,10 @@
 .copy-ai { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; margin-inline-start: auto; padding: 0 11px; border: 1px solid transparent; border-radius: var(--radius); background: linear-gradient(var(--page), var(--page)) padding-box, linear-gradient(115deg, color-mix(in oklch, var(--wash-line) 30%, var(--line)), color-mix(in oklch, var(--text-3) 12%, var(--line)) 48%, light-dark(oklch(0.65 0.04 290 / 0.25), oklch(0.8 0.04 290 / 0.25))) border-box; color: var(--text-2); font-size: 12.5px; white-space: nowrap; transition: color 150ms ease-out; }
 .copy-ai .ok, .copy-ai.done .cp { display: none; }
 .copy-ai.done .ok { display: block; }
-.copy-ai:disabled { cursor: progress; }
+.copy-ai[aria-disabled="true"] { cursor: progress; }
+.copy-ai-open { margin-inline-start: 10px; color: var(--text-2); font-size: 12.5px; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+.copy-ai-open[hidden] { display: none; }
+.doc [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 @media (hover: hover) and (pointer: fine) { .copy-ai:hover { color: var(--text-1); } }
 @media (prefers-reduced-motion: reduce) { .toc a, .copy-ai { transition: none; } }
 

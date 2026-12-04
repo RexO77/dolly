@@ -62,24 +62,40 @@ document.addEventListener('click', async (e) => {
 
 /* ── Copy the page's complete Markdown for an AI session ── */
 const copyAI = document.querySelector('[data-copy-ai]');
+const copyOpen = document.querySelector('[data-copy-ai-open]');
 let copyReset;
+let copying = false;
+/* The write starts inside the click, with the Markdown still on its way, so a slow fetch cannot outlast the click's permission to write. */
+const writeMarkdown = (markdown) => {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': markdown.then((text) => new Blob([text], { type: 'text/plain' })) })]);
+  }
+  return markdown.then((text) => navigator.clipboard.writeText(text));
+};
 copyAI?.addEventListener('click', async () => {
-  if (copyAI.disabled) return;
+  if (copying) return;
+  copying = true;
   clearTimeout(copyReset);
   const label = copyAI.querySelector('[data-copy-ai-label]');
-  copyAI.disabled = true;
+  /* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */
+  copyAI.setAttribute('aria-disabled', 'true');
   label.textContent = 'Copying…';
-  try {
-    const response = await fetch(copyAI.dataset.copyAi);
+  const markdown = fetch(copyAI.dataset.copyAi).then((response) => {
     if (!response.ok) throw new Error(`Markdown request failed: ${response.status}`);
-    await navigator.clipboard.writeText(await response.text());
+    return response.text();
+  });
+  try {
+    await writeMarkdown(markdown);
     sound.select();
     copyAI.classList.add('done');
+    if (copyOpen) copyOpen.hidden = true;
     label.textContent = 'Copied Markdown';
   } catch {
-    label.textContent = 'Copy failed. Retry';
+    label.textContent = 'Copy failed';
+    if (copyOpen) copyOpen.hidden = false;
   } finally {
-    copyAI.disabled = false;
+    copying = false;
+    copyAI.removeAttribute('aria-disabled');
     copyReset = setTimeout(() => {
       copyAI.classList.remove('done');
       label.textContent = 'Copy for AI';
