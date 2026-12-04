@@ -46,7 +46,7 @@ Every legacy scenario into `~/Programming/dolly-clips/projects/*/scenarios/`, in
 
 ### 3. Packaging and install
 - One line to install with npm, pnpm, yarn or bun, globally or per workspace; `npx @nischalskanda/dolly` works.
-- `dolly doctor` names the exact fix for anything missing (`brew install ffmpeg webp`, Chrome).
+- Dolly looks for ffmpeg with libx264 and ffprobe on `PATH` and falls back to the bundled ffmpeg and ffprobe when needed. It uses ffmpeg's libwebp when available, with `cwebp` as a fallback. `dolly doctor` names the exact fix for anything missing, including Chrome.
 - CI: lint, tests, `npm pack` contents, install and `dolly --help` on Node 22 and 24 with each package manager.
 - Checks: [ ] a fresh machine gets from nothing to `dolly doctor` all green following the README alone. (Verified locally from the packed tarball with npm, pnpm, yarn 1 and 4, and bun; CI green on GitHub.) Not yet published to npm.
 

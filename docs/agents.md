@@ -50,7 +50,7 @@ The agent adds the product, inspects the settings page, writes a scenario with o
 **A launch film**
 > Make a launch film of the new filter feature.
 
-The agent writes a launch scenario with `dolly init <project> --launch`, plays the filter slowly in dark mode, fills the film template (a hook on the first chip, the filters as features, a wide payoff), records it, drafts it with `dolly film --draft`, and checks until the judge passes.
+The agent writes a launch scenario with `dolly init <project> --launch <clip>`, plays the filter slowly in dark mode, fills the film template (a hook on the first chip, the filters as features, a wide payoff), records it, drafts it with `dolly film <project> <clip> --draft`, and checks until the judge passes.
 
 **Re-cut after the product changed**
 > The billing page changed. Re-record every Dolly clip that shows it, check that each camera still sits on the change, render them, and show me which delivered files differ before you replace them.

@@ -237,6 +237,22 @@ test('init --launch and --demo add a scenario to a project from the templates, o
   assert.match(dolly(ws, 'init', 'shop', '--demo', 'shop-draft').err, /cannot be a clip name/);
 });
 
+test('the agent guide launches a named clip and the plan reflects the bundled media tools', (t) => {
+  const [ws, project] = shop();
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const guide = readFileSync(new URL('../docs/agents.md', import.meta.url), 'utf8');
+  const launch = /`dolly (init [^`]*--launch[^`]*)`/.exec(guide);
+  assert.ok(launch, 'the agent guide includes a launch scenario command');
+  const args = launch[1].replace('<project>', 'shop').replace('<clip>', 'shop-launch').split(/\s+/);
+  const r = dolly(ws, ...args);
+  assert.equal(r.code, 0, r.err);
+  assert.ok(existsSync(join(project, 'scenarios', 'shop-launch.mjs')));
+
+  const plan = readFileSync(new URL('../PLAN.md', import.meta.url), 'utf8');
+  assert.match(plan, /bundled ffmpeg and ffprobe/);
+  assert.doesNotMatch(plan, /brew install ffmpeg webp/);
+});
+
 test('check fails a clip that is not recorded, with the command that fixes it, as text and as JSON', () => {
   const [ws, project] = shop();
   writeFileSync(join(project, 'scenarios', 'shop-first.mjs'), 'export const direction = {};\nexport default async () => {};\n');
