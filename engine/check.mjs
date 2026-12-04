@@ -89,14 +89,18 @@ function partWords(part) {
 }
 
 /** The launch film: its take as a launch take wants it, then the film the judge reads. */
-async function checkFilm(project, clip, add, run, onStep) {
-  const { meta } = clip;
-  if (clip.file) {
-    const fixMeta = (key) => `set meta.${key} in the scenario, then ${run('record')}`;
-    if ((meta.viewport.dpr ?? 1) < TAKE.dpr) add.fail('film', 'take', `the take is recorded at viewport.dpr ${meta.viewport.dpr}; a launch take wants ${TAKE.dpr}, or its close-ups soften`, fixMeta(`viewport: { dpr: ${TAKE.dpr} }`));
-    if (meta.colorScheme !== TAKE.colorScheme) add.fail('film', 'take', `the take is not in dark mode; a launch film is a dark slab in a black void`, fixMeta(`colorScheme: '${TAKE.colorScheme}'`));
-    if ((meta.slow ?? 1) < TAKE.slow) add.fail('film', 'take', `the take is not slowed ${TAKE.slow} times; the film needs its frames for smooth 24 fps close-ups`, fixMeta(`slow: ${TAKE.slow}`));
-  }
+async function checkFilm(project, clip, take, add, run, onStep) {
+  const { viewport, colorScheme, slow } = take;
+  const dpr = viewport?.dpr;
+  const setMeta = clip.file ? 'set' : 'restore the scenario and set';
+  const takeFinding = (key, value, text) => add.fail('film', 'take', text, `${setMeta} meta.${key} to ${value}, then ${run('record')}`);
+  if (dpr == null) takeFinding('viewport.dpr', TAKE.dpr, 'the take has no recorded viewport.dpr');
+  else if (dpr < TAKE.dpr) takeFinding('viewport.dpr', TAKE.dpr, `the take is recorded at viewport.dpr ${dpr}; a launch take wants ${TAKE.dpr}, or its close-ups soften`);
+  if (colorScheme == null) takeFinding('colorScheme', `'${TAKE.colorScheme}'`, 'the take has no recorded colorScheme');
+  else if (colorScheme !== TAKE.colorScheme) takeFinding('colorScheme', `'${TAKE.colorScheme}'`, `the take was recorded with colorScheme '${colorScheme}'; a launch film wants '${TAKE.colorScheme}'`);
+  if (slow == null) takeFinding('slow', TAKE.slow, 'the take has no recorded slow');
+  else if (slow < TAKE.slow) takeFinding('slow', TAKE.slow, `the take was recorded with slow ${slow}; the film needs slow ${TAKE.slow} for smooth 24 fps close-ups`);
+  if (dpr == null) return;
   let directed;
   try {
     directed = filmFor(project, clip);
@@ -157,7 +161,7 @@ export async function checkClip(project, clip, { onStep } = {}) {
   }
   for (const mode of result.modes) {
     if (mode === 'demo') await checkDemo(project, clip, take, add, run);
-    else await checkFilm(project, clip, add, run, onStep);
+    else await checkFilm(project, clip, take, add, run, onStep);
   }
   result.ready = result.failures.length === 0;
   return result;

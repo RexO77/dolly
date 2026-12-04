@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { installSkill, SKILL } from '../cli/agents.mjs';
 import { parse } from '../cli/util.mjs';
 import { aliasFor, framework, scriptPort, startCommand } from '../cli/product.mjs';
+import { ffmpeg } from '../engine/ffmpeg.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/dolly.mjs', import.meta.url));
 
@@ -277,4 +278,42 @@ test('check fails an unreadable master even when the take JSON is valid', (t) =>
   assert.equal(finding.check, 'master');
   assert.match(finding.text, /cannot read the master/);
   assert.equal(finding.fix, 'run `dolly record shop shop-first`');
+});
+
+test('check judges recorded launch settings and names missing fields', (t) => {
+  const [ws, project] = shop();
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const scenario = join(project, 'scenarios', 'shop-launch.mjs');
+  writeFileSync(scenario, `export const meta = { viewport: { dpr: 4 }, colorScheme: 'dark', slow: 4 };
+export const film = { shots: [{ on: 'hook', wide: true }] };
+export default async () => {};
+`);
+  const beats = { hook: 0.8 };
+  const master = shopTake(ws, 'shop-launch', { beats, viewport: { width: 64, height: 64, dpr: 1 }, colorScheme: 'light', slow: 1 });
+  ffmpeg(['-f', 'lavfi', '-i', 'color=s=64x64:r=30:d=2', '-c:v', 'libx264', master]);
+  const findings = () => {
+    const r = dolly(ws, 'check', 'shop', 'shop-launch', '--json');
+    assert.equal(r.code, 1, r.out || r.err);
+    return JSON.parse(r.out).clips[0].failures.filter((f) => f.mode === 'film' && f.check === 'take');
+  };
+
+  const wrong = findings();
+  assert.equal(wrong.length, 3);
+  assert.match(wrong[0].text, /viewport\.dpr 1/);
+  assert.match(wrong[1].text, /colorScheme.*light/);
+  assert.match(wrong[2].text, /slow 1/);
+
+  shopTake(ws, 'shop-launch', { beats });
+  assert.deepEqual(findings().map((f) => f.text), [
+    'the take has no recorded viewport.dpr',
+    'the take has no recorded colorScheme',
+    'the take has no recorded slow',
+  ]);
+
+  shopTake(ws, 'shop-launch', { beats, viewport: { width: 16, height: 16, dpr: 4 }, colorScheme: 'dark', slow: 4 });
+  writeFileSync(scenario, `export const meta = { viewport: { dpr: 1 }, colorScheme: 'light', slow: 1 };
+export const film = { shots: [{ on: 'hook', wide: true }] };
+export default async () => {};
+`);
+  assert.deepEqual(findings(), []);
 });
