@@ -400,6 +400,8 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     const sourceImage = image;
     const item = {
       ...draft,
+      /* The page as it is now, not as it was when the part was picked: a scroll or resize since then is what the preview shows. */
+      url: location.href, viewport: pickViewport(), colorScheme: colorScheme(), scroll: { x: scrollX, y: scrollY },
       id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(''),
       choices: { look: opts.look, background: opts.background, padding: opts.padding, window: opts.window, size: choices.size },
     };

@@ -55,7 +55,8 @@ export function parseBackground(background = CLOSEUP.background, width, height) 
     /* At the close-up's own size it is used as it is; any other size is scaled to cover the frame below. */
     if (size.w === width && size.h === height) return { image: decode(background, width, height) };
   }
-  if (typeof background === 'object') return background;
+  /* A PNG buffer at another size is scaled to cover the frame below, not returned as a gradient. */
+  if (typeof background === 'object' && !Buffer.isBuffer(background)) return background;
   const colours = typeof background === 'string' ? colourBackground(background) : null;
   if (colours) return colours;
   const embedded = Buffer.isBuffer(background);

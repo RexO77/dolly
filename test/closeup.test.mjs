@@ -169,3 +169,28 @@ test('file names come out tidy', () => {
   assert.equal(slug('https://example.com/pricing-.plans > li'), 'example-com-pricing-plans-li');
   assert.equal(slug('***'), 'closeup');
 });
+
+test('a background image passed as PNG data at another size is scaled to cover the frame', async () => {
+  const { deflateSync, crc32 } = await import('node:zlib');
+  const chunk = (type, body) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(type, 4, 'latin1');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])) >>> 0, 0);
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(4, 0);
+  ihdr.writeUInt32BE(2, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const rows = Buffer.alloc(2 * (1 + 4 * 3), 200);
+  rows[0] = 0;
+  rows[13] = 0;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  const bg = parseBackground(png, 16, 8);
+  assert.ok(bg.image, 'it comes back as an image, not the buffer');
+  assert.equal(bg.image.length, 16 * 8 * 3);
+  assert.equal(bg.image[0], 200);
+});
