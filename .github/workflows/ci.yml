@@ -32,25 +32,23 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg webp
 
-      - name: Install ffmpeg and cwebp (Linux)
-        if: runner.os == 'Linux'
-        timeout-minutes: 12
-        # An apt mirror sometimes stalls for good; time each attempt out and try again rather than hang the job.
-        run: |
-          for attempt in 1 2 3; do
-            if sudo timeout 120 apt-get update -o Acquire::Retries=3 \
-              && sudo timeout 300 apt-get install -y --no-install-recommends -o Acquire::Retries=3 ffmpeg webp; then
-              break
-            fi
-            echo "apt attempt $attempt did not finish; trying again"
-            sleep 10
-          done
-          command -v ffmpeg && command -v cwebp
-
       - name: Install pnpm and yarn
         run: npm install -g pnpm@10 yarn@1
 
       - run: npm ci
+
+      # Linux uses the ffmpeg and ffprobe bundled with Dolly (installed by npm ci), the path a user without
+      # ffmpeg gets; macOS uses Homebrew's, so both are tested. The Ubuntu package mirror was too slow to rely on.
+      - name: Check the media tools Dolly will use
+        run: |
+          node --input-type=module -e "
+            const { resolveTools } = await import('./engine/ffmpeg.mjs');
+            const t = resolveTools();
+            console.log('ffmpeg', t.ffmpeg?.path, t.ffmpeg?.source);
+            console.log('ffprobe', t.ffprobe?.path ?? t.ffprobe);
+            console.log('webp', t.webp?.tool, t.webp?.source);
+            if (!t.ffmpeg || !t.ffprobe || !t.webp) { console.error(t.why); process.exit(1); }
+          "
       - run: npm run lint
       - run: npm test
 
