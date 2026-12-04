@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { fitWindow, launchPersistentChrome } from './browser.mjs';
 import { capturedPixels, CLOSEUP, closeupVideo, slug } from './closeup.mjs';
 import { colourBackground } from './closeup-frame.mjs';
+import { readPicks, updatePicks } from './picks-file.mjs';
+import { picksDocument } from './picks.mjs';
 import { readJson } from './files.mjs';
 import { expand, findRoot, loadWorkspace } from './workspace.mjs';
 
@@ -277,7 +279,7 @@ export function openOutputDir({ to, workspace, out }) {
 }
 
 /** The site and app windows share the same capture and save operations. */
-export function openHost({ host, dir, onSave, isClosing }) {
+export function openHost({ host, dir, onSave, isClosing, picksFile = join(dir, 'picks.json') }) {
   const saved = [];
   const saves = new Set();
   const captures = new WeakMap();
@@ -302,6 +304,15 @@ export function openHost({ host, dir, onSave, isClosing }) {
       return { host, version, maxScale };
     case 'capture':
       return queueCapture(source.page, () => capture(source, ...args));
+    case 'picks':
+    case 'keep': {
+      if (isClosing()) throw new Error('the Dolly window is closing');
+      if (source.frame !== source.page.mainFrame()) throw new Error('Use picks from the main page.');
+      /* Picks are kept per origin, so one window's list never shows another site's. */
+      const origin = URL.parse(source.frame.url())?.origin ?? 'null';
+      if (operation === 'picks') return picksDocument(readPicks(picksFile).picks.filter((pick) => URL.parse(pick.url)?.origin === origin));
+      return track(updatePicks(picksFile, args[0], origin));
+    }
     case 'save': {
       if (isClosing()) throw new Error('the Dolly window is closing');
       return track(saveOpenPng(dir, ...args).then(({ path }) => {
@@ -333,6 +344,9 @@ export function installOpenHost() {
       capture: (target, options) => window.__dollyOpen('capture', target, options),
       save: (png, name) => window.__dollyOpen('save', png, name),
       video: (target, options) => window.__dollyOpen('video', target, options),
+      picks: () => window.__dollyOpen('picks'),
+      keep: (pick) => window.__dollyOpen('keep', { action: 'keep', pick }),
+      editPick: (change) => window.__dollyOpen('keep', change),
       info: () => window.__dollyOpen('info'),
     }),
   });

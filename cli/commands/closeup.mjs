@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { CLOSEUP, closeup as makeCloseup, closeupVideo, pageSource, imageSource, captureScreen, writePng, slug } from '../../engine/closeup.mjs';
+import { readJson } from '../../engine/files.mjs';
+import { validatePicks } from '../../engine/picks.mjs';
 import { findRoot, loadWorkspace } from '../../engine/workspace.mjs';
 import { clipUrl } from '../../engine/config.mjs';
 import { numberFlag, displayPath } from '../util.mjs';
 import { startProduct } from '../steps.mjs';
 import { bytes } from '../ui.mjs';
 
-export const usage = 'closeup <url | image | project> [selector]';
+export const usage = 'closeup <url | image | project> [selector] | closeup --picks FILE [name]';
 export const summary = 'Make a sharp close-up still or video of part of a UI, to post';
 export const details = `A live page is rendered again at the pixel ratio the close-up needs (up to
 8x), so text stays sharp however close it goes. Name the part with a CSS
@@ -22,6 +25,10 @@ Looks: flat (the part, level and crisp, as a card on a background) and
 film (a launch film's hero shot: tilted in black, a thin focal plane).
 Backgrounds for flat: dusk, ink, paper, wash, a colour (#1d1b22), two for a
 gradient (#2a2733,#0f0e12), or an image file.
+
+Re-shoot picks kept in the toolbar with --picks FILE. Pass an exact name
+to select from the list. Each pick uses its saved page, viewport, scroll
+and choices. FILE can be - to read a pick from stdin.
 
 Writes a PNG to out/closeups/ in a workspace, else to this folder.
 With --video, writes an MP4 beside its PNG poster.`;
@@ -43,9 +50,12 @@ export const flags = [
   ['--wait MS', 'wait this long after the page loads (default 800)'],
   ['--density N', 'an image\'s pixels per point, when its file does not say'],
   ['--screen', 'macOS: pick an area or a window from the screen'],
-  ['--to FILE', 'name the output PNG or, with --video, the MP4 and its poster'],
+  ['--picks FILE', 're-shoot kept picks from a JSON file, or - for stdin'],
+  ['--to PATH', 'write the PNG here (a directory with --picks); with --video, the MP4 and its poster'],
 ];
 export const examples = [
+  'dolly closeup --picks dolly.picks.json',
+  'dolly closeup --picks dolly.picks.json "Issue filters" --to ./shots',
   'dolly closeup https://example.com ".pricing"',
   'dolly closeup wrenly ".topbar-actions" --look film --dark',
   'dolly closeup wrenly ".topbar-actions" --look film --dark --video --seconds 4 --loop',
@@ -78,7 +88,52 @@ function outPath(flags, name) {
   return join(dir, `${name}.png`);
 }
 
+async function reshoot(file, name, flags, ui) {
+  const { picks } = validatePicks(readJson(file === '-' ? 0 : file));
+  const selected = name === undefined ? picks : picks.filter((pick) => pick.name === name);
+  if (!selected.length) throw new Error(name === undefined ? 'The picks file has no picks.' : `No kept pick named "${name}".`);
+  const wait = numberFlag(flags, 'wait');
+  const dir = flags.to ? resolve(flags.to) : dirname(outPath(flags, 'closeup'));
+  const names = new Set();
+  const hashes = new Map();
+  const failures = [];
+  for (const pick of selected) {
+    let source;
+    try {
+      source = await pageSource({
+        url: pick.url, viewport: pick.viewport, colorScheme: pick.colorScheme, scroll: pick.scroll, wait,
+      });
+      const subject = pick.selector ? await source.measurePick(pick.selector) : pick.area;
+      const { look, size, padding, window, image, background } = pick.choices;
+      const made = await makeCloseup({
+        source, subject, look, size, padding, window, background: image ? Buffer.from(image, 'base64') : background,
+      });
+      const stem = slug(pick.name);
+      let filename = stem;
+      for (let n = 2; names.has(filename); n += 1) filename = `${stem}-${n}`;
+      names.add(filename);
+      const out = join(dir, filename + '.png');
+      mkdirSync(dir, { recursive: true });
+      writePng(made.frame, made.width, made.height, out);
+      ui.info(`"${pick.name}"`, displayPath(out), { indent: 0 });
+      made.notes.forEach((note) => ui.note(note));
+      const hash = createHash('sha256').update(`${made.width}x${made.height}:`).update(made.frame).digest('hex');
+      if (hashes.has(hash)) ui.note(`Identical close-ups: "${hashes.get(hash)}" and "${pick.name}".`);
+      else hashes.set(hash, pick.name);
+    } catch (error) {
+      failures.push(`"${pick.name}": ${error.message}`);
+    } finally {
+      await source?.close();
+    }
+  }
+  if (failures.length) throw new Error(`Could not re-shoot ${failures.length} pick(s):\n${failures.join('\n')}`);
+}
+
 export default async function closeup({ args: [target, selector], flags, project, ui }) {
+  if (flags.picks) {
+    if (selector || flags.screen) throw new Error('Use dolly closeup --picks FILE [name].');
+    return reshoot(flags.picks, target, flags, ui);
+  }
   if (!target && !flags.screen) throw new Error('name a page, an image or a project, like `dolly closeup https://example.com ".pricing"`, or pass --screen');
   if (!flags.video && (flags.seconds !== undefined || flags.loop)) throw new Error('--seconds and --loop need --video');
   const seconds = numberFlag(flags, 'seconds');

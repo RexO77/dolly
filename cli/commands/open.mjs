@@ -10,14 +10,15 @@ Close the window or press Ctrl-C when you are done.
 Quit a desktop app before opening it with Dolly. The app must support
 Chromium remote debugging. Quit the app or press Ctrl-C when done.
 
-Saves PNGs and MP4s in out/closeups/ in a workspace, or Downloads outside one.`;
+Saves PNGs and MP4s, and keeps picks.json, in out/closeups/ in a workspace,
+or Downloads outside one.`;
 export const flags = [
   ['--app NAME_OR_PATH', 'open a Mac app by name or .app path, or pass the executable path on Windows or Linux'],
   ['--fresh', 'open an empty profile for this run and remove it on close'],
   ['--forget', 'remove this host’s saved Chrome profile, including its session cookies, and exit'],
   ['--viewport WxH', 'size the page in CSS pixels, like 1200x800'],
   ['--dark', 'open the page in dark mode'],
-  ['--to DIR', 'save close-ups in this folder'],
+  ['--to DIR', 'save close-ups and picks in this folder'],
 ];
 export const examples = [
   'dolly open https://example.com',
