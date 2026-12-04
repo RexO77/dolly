@@ -1,6 +1,40 @@
 # Close-ups
 
-`dolly closeup` makes one still of a part of a UI, ready to post: a 4K landscape PNG by default, sharp however close it goes.
+Dolly makes a still of a part of your UI. Add the toolbar to your app, pick on the page, and save or copy a 4K PNG.
+
+```sh
+npm i @nischalskanda/dolly
+```
+
+**React.** Add this in a client component. Dolly renders in development. Pass `force` to enable it in a production build.
+
+```jsx
+import { Dolly } from '@nischalskanda/dolly/react';
+<Dolly />
+```
+
+**Vite.** Add the plugin to your Vite config to inject the toolbar and serve the capture proxy in development.
+
+```js
+import { dolly } from '@nischalskanda/dolly/vite';
+export default { plugins: [dolly({ inject: true })] };
+```
+
+**Plain JS.** Call `mount` from your development entry. It returns a function that removes Dolly.
+
+```js
+import { mount } from '@nischalskanda/dolly/kit'; mount();
+```
+
+Press Alt+D (Option+D on a Mac) or click the Dolly button. Click an element or drag an area. Arrow keys move between elements, Enter picks, and Escape cancels. Choose a look, size, and background, then save or copy the PNG. Film uses the launch camera and the page around the subject. Flat uses the selected part and lets you set padding and a window frame.
+
+Both `mount` and `<Dolly />` accept `shortcut` (for example `{ code: 'KeyD', shiftKey: true, altKey: true }`, or `false`) and `proxy` (a URL ending in `?url=`, or `false`). The default proxy URL is `/__dolly/proxy?url=`. Use `dolly()` in Vite to serve the proxy with a manual mount. Image copy requires a secure context and clipboard permission. Browser capture can omit page features it cannot draw, and the toolbar shows any capture notes.
+
+To try the toolbar in Wrenly, run `npm run build:kit` and `node examples/demo/app/serve.mjs`, then open `http://localhost:5190/?dolly`.
+
+## Command line
+
+For agents and scripts, use `dolly closeup` to make a still from a live page, an image, or the screen.
 
 ```bash
 dolly closeup https://example.com ".pricing"
@@ -70,4 +104,4 @@ writePng(frame, width, height, 'pricing.png');
 await source.close();
 ```
 
-`imageSource(path, {density})` reads an image the same way. Every number behind a close-up is in `CLOSEUP`, at the top of `engine/closeup.mjs`.
+`imageSource(path, {density})` reads an image the same way. Every number behind a close-up is in `CLOSEUP`, in `engine/closeup-frame.mjs`.

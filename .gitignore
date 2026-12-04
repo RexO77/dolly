@@ -8,3 +8,5 @@ examples/*/out/
 .claude/
 # Built at publish time (npm run build:studio).
 studio/dist/
+kit/dist/
+kit/test/out/

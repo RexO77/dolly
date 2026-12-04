@@ -139,5 +139,11 @@
     </div>
   </div>
   <script src="app.js"></script>
+  <script type="module">
+    if (new URLSearchParams(location.search).has('dolly')) {
+      const { mount } = await import('/__dolly/kit/kit.js');
+      mount({ proxy: false });
+    }
+  </script>
 </body>
 </html>

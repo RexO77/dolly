@@ -24,32 +24,10 @@ import { extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { launchHeadless } from './browser.mjs';
 import { ffmpeg, probe } from './ffmpeg.mjs';
-import { resample } from './camera/resample.mjs';
-import { compose } from './camera/compose.mjs';
-import { BACKDROPS, CARD_RADIUS, CARD_SHADOW, WINDOW_BAR } from './camera/grammar.mjs';
-import { resolveShots, shotAt } from './film/shots.mjs';
-import { visibleCrop } from './film/render.mjs';
-import { pyramid, renderFilmFrame } from './film/frame.mjs';
-import { DRIFT } from './film/grammar.mjs';
+import { BACKDROPS } from './camera/grammar.mjs';
+import { CLOSEUP, clampRect, colourBackground, densityFor, filmCrop, filmView, planFilm, planFlat, renderFilmStill, renderFlat } from './closeup-frame.mjs';
 
-/** Every number behind a close-up. */
-export const CLOSEUP = {
-  /** Output sizes by name, in pixels. Landscape is the default: it posts well everywhere. */
-  sizes: { landscape: [3840, 2160], square: [2160, 2160], portrait: [2160, 2700] },
-  /** How much of the frame the flat card may take, across and down. */
-  fill: 0.8,
-  /** CSS pixels of the page kept around the subject on a flat card. */
-  padding: 32,
-  /** The film look's depth of field as a share of a launch film's: a still is read, not glimpsed. */
-  depth: 0.4,
-  /** The highest pixel ratio a page is rendered at, and the widest capture Chrome makes. */
-  maxDensity: 8,
-  maxCapture: 16384,
-  /** The background when none is named. */
-  background: 'dusk',
-};
-
-const REFERENCE_HEIGHT = 1080;
+export { CLOSEUP, edgeColour, planFilm, planFlat } from './closeup-frame.mjs';
 
 /* ── Sizes and backgrounds ── */
 
@@ -61,13 +39,6 @@ export function parseSize(size = 'landscape') {
   return [Number(m[1]), Number(m[2])];
 }
 
-const hex = (h) => {
-  const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(h.trim());
-  if (!m) return null;
-  const v = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
-  return [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16));
-};
-
 /**
  * A background: a name (dusk, ink, paper, wash), one colour (`#1d1b22`), two
  * for a gradient (`#2a2733,#0f0e12`), or an image file, which fills the
@@ -75,9 +46,8 @@ const hex = (h) => {
  */
 export function parseBackground(background = CLOSEUP.background, width, height) {
   if (typeof background === 'object') return background;
-  if (BACKDROPS[background]) return BACKDROPS[background];
-  const colours = background.split(',').map(hex);
-  if (colours.every(Boolean) && colours.length <= 2) return { from: colours[0], to: colours[1] ?? colours[0], vignette: 0 };
+  const colours = colourBackground(background);
+  if (colours) return colours;
   if (/\.(png|jpe?g|webp|heic|tiff?)$/i.test(background)) {
     const image = ffmpeg(['-i', background, '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
     return { from: [0, 0, 0], to: [0, 0, 0], vignette: 0, image: new Uint8Array(image.buffer, image.byteOffset, image.length) };
@@ -212,114 +182,24 @@ export function captureScreen() {
 
 /* ── Looks ── */
 
-/** The pixel ratio a scale asks for, held to what the source has. */
-function densityFor(scale, source, rect) {
-  const capture = CLOSEUP.maxCapture / Math.max(rect.w, rect.h, 1);
-  if (source.kind === 'image') return source.maxDensity;
-  return Math.max(1, Math.min(Math.ceil(scale - 1e-6), source.maxDensity, Math.floor(capture)));
-}
-
-const clampRect = ({ x, y, w, h }, size) => {
-  const x0 = Math.max(0, x);
-  const y0 = Math.max(0, y);
-  return { x: x0, y: y0, w: Math.min(size.w, x + w) - x0, h: Math.min(size.h, y + h) - y0 };
-};
-
-/**
- * Where a flat card sits, in CSS pixels then output pixels. By default the
- * card holds the subject alone with `padding` of its own edge colour around
- * it, so nothing beside it is cut in half at the card's edge; `context`
- * keeps the real page around it instead. The scale fits the card to the
- * frame and is held to the source's density. Pure.
- */
-export function planFlat(subject, size, { width, height, padding = CLOSEUP.padding, context = false, maxDensity, window = false }) {
-  const region = context ? clampRect({ x: subject.x - padding, y: subject.y - padding, w: subject.w + padding * 2, h: subject.h + padding * 2 }, size) : subject;
-  const pad = context ? 0 : padding;
-  const k = Math.min(width, height) / REFERENCE_HEIGHT;
-  const bar = window ? WINDOW_BAR * k : 0;
-  const want = Math.min((CLOSEUP.fill * width) / (region.w + pad * 2), (CLOSEUP.fill * height - bar) / (region.h + pad * 2));
-  const scale = Math.min(want, maxDensity);
-  return { region, pad, want, scale, bar, k };
-}
-
-/** The colour most of a picture's outer ring has: what padding around it should be. */
-export function edgeColour(data, w, h) {
-  const counts = new Map();
-  const add = (x, y) => {
-    const i = (y * w + x) * 3;
-    /* Quantised a little, so anti-aliasing and dither do not split one colour into many. */
-    const key = ((data[i] >> 2) << 12) | ((data[i + 1] >> 2) << 6) | (data[i + 2] >> 2);
-    const c = counts.get(key);
-    if (c) { c.n += 1; c.sum[0] += data[i]; c.sum[1] += data[i + 1]; c.sum[2] += data[i + 2]; } else counts.set(key, { n: 1, sum: [data[i], data[i + 1], data[i + 2]] });
-  };
-  for (let x = 0; x < w; x += 1) { add(x, 0); add(x, h - 1); }
-  for (let y = 1; y < h - 1; y += 1) { add(0, y); add(w - 1, y); }
-  const top = [...counts.values()].sort((p, q) => q.n - p.n)[0];
-  return top.sum.map((v) => Math.round(v / top.n));
-}
-
-/** `pic` (w x h) centred on a canvas `pad` wider on every side, filled with `colour`. */
-function padded(pic, w, h, pad, colour) {
-  const W = w + pad * 2;
-  const H = h + pad * 2;
-  const out = new Uint8Array(W * H * 3);
-  for (let i = 0; i < W * H; i += 1) out.set(colour, i * 3);
-  for (let row = 0; row < h; row += 1) out.set(pic.subarray(row * w * 3, (row + 1) * w * 3), ((row + pad) * W + pad) * 3);
-  return { data: out, w: W, h: H };
-}
-
 async function flat(source, subject, opts) {
   const { width, height } = opts;
   const plan = planFlat(subject, source.size, { ...opts, maxDensity: source.maxDensity });
   const density = densityFor(plan.scale, source, plan.region);
-  const scale = Math.min(plan.scale, density);
   const img = await source.grab(plan.region, density);
-  const pw = Math.round(plan.region.w * scale);
-  const ph = Math.round(plan.region.h * scale);
-  let pic = { data: pw === img.w && ph === img.h ? img.data : resample(img.data, img.w, img.h, pw, ph, [0, 0, img.w, img.h]), w: pw, h: ph };
-  const pad = Math.round(plan.pad * scale);
-  if (pad > 0) pic = padded(pic.data, pw, ph, pad, edgeColour(pic.data, pw, ph));
-  const x = Math.round((width - pic.w) / 2);
-  const y = Math.round((height - pic.h + plan.bar) / 2);
-  const card = {
-    x, y, w: pic.w, h: pic.h,
-    bar: plan.bar,
-    radius: opts.radius ?? CARD_RADIUS * plan.k,
-    shadow: { alpha: CARD_SHADOW.strength, blur: CARD_SHADOW.blur * plan.k, drop: CARD_SHADOW.drop * plan.k },
-  };
-  const frame = compose(pic.data, pic.w, pic.h, x, y, card, parseBackground(opts.background, width, height), width, height);
-  return { frame, density, scale, want: plan.want };
-}
-
-/**
- * The film look's shot: a launch film's hero shot on the subject, its
- * magnification held to what the source can give at this output height. Pure.
- */
-export function planFilm(subject, size, { width, height, maxDensity, mag }) {
-  const take = { viewport: { width: size.w, height: size.h, dpr: 1 }, boxes: { pick: subject } };
-  const shotOf = (m) => resolveShots({ take: 'pick', shots: [{ at: 0, length: 3, subject: 'pick', ...(m ? { mag: m } : {}) }] }, { pick: take })[0];
-  let shot = shotOf(mag);
-  /* Output pixels per CSS pixel at the shot's closest moment. */
-  const per = (s) => (s.mag[1] * height) / REFERENCE_HEIGHT;
-  const want = per(shot);
-  if (want > maxDensity) shot = shotOf((maxDensity * REFERENCE_HEIGHT) / height / (1 + DRIFT.push));
-  return { shot, take, want, scale: per(shot), width };
+  const frame = renderFlat(img, plan, { ...opts, background: parseBackground(opts.background, width, height) });
+  return { frame, density, scale: Math.min(plan.scale, density), want: plan.want };
 }
 
 async function film(source, subject, opts) {
-  const { width, height } = opts;
-  const { shot, take, want, scale } = planFilm(subject, source.size, { ...opts, maxDensity: source.maxDensity });
-  const density = densityFor(scale, source, source.size);
-  take.viewport.dpr = density;
-  const view = shotAt(shot, shot.length / 2, width, height);
-  const depth = opts.depth ?? CLOSEUP.depth;
-  view.look.blur = { k: view.look.blur.k * depth, max: view.look.blur.max * depth };
-  const crop = visibleCrop([view], take, width, height);
-  const img = await source.grab({ x: crop.x / density, y: crop.y / density, w: crop.w / density, h: crop.h / density }, density);
-  const lit = renderFilmFrame(pyramid(img.data, img.w, img.h), { dpr: density, w: source.size.w, h: source.size.h, ox: img.x, oy: img.y }, view.cam, view.look, width, height);
-  const frame = new Uint8Array(lit.length);
-  for (let i = 0; i < lit.length; i += 1) frame[i] = Math.max(0, Math.min(255, Math.round(lit[i])));
-  return { frame, density, scale: Math.min(scale, density), want };
+  const { width, height, depth } = opts;
+  const maxDensity = densityFor(source.maxDensity, source, source.size);
+  const plan = planFilm(subject, source.size, { ...opts, maxDensity });
+  const density = densityFor(plan.scale, source, source.size);
+  const crop = filmCrop(plan, density, width, height, depth);
+  const img = await source.grab(crop, density);
+  const frame = renderFilmStill(img, source.size, filmView(plan.shot, width, height, depth), width, height);
+  return { frame, density, scale: Math.min(plan.scale, density), want: plan.want };
 }
 
 /**
