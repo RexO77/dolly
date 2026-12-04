@@ -52,40 +52,44 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 /**
  * Notes on a film: `shots` from resolveShots(), `frames` [{frame, width,
  * height}] at each shot's middle, `takes` the take files. Notes are
- * {level: 'warn' | 'ok', shot?, text}.
+ * {level: 'warn' | 'ok', shot?, text, remedy?}: `text` says what is off and
+ * how to put it right, `remedy` is the change alone, in the film's own keys.
  */
 export function judgeFilm(shots, frames, takes) {
   const notes = [];
+  const warn = (shot, text, remedy) => notes.push({ level: 'warn', ...(shot ? { shot } : {}), text, remedy });
+  const closer = 'give the shot a smaller `subject`, or a closer `scale`';
   shots.forEach((shot, i) => {
     const n = i + 1;
     const { frame, width, height } = frames[i];
     const m = measure(frame, width, height);
     const [lo, hi] = JUDGE.luminance;
-    if (m.luminance > hi) notes.push({ level: 'warn', shot: n, text: `too bright: the frame averages ${pct(m.luminance)} light (aim for ${pct(lo)} to ${pct(hi)}); tighten the light or lean in closer` });
-    if (m.luminance < lo) notes.push({ level: 'warn', shot: n, text: `too dark: the frame averages ${pct(m.luminance)}; widen the light` });
-    if (m.black < JUDGE.black && shot.scale !== 'wide') notes.push({ level: 'warn', shot: n, text: `only ${pct(m.black)} of the frame is black (aim for ${pct(JUDGE.black)} or more): crop tighter or tilt further` });
-    if (m.sharpShare < JUDGE.sharpShare[0]) notes.push({ level: 'warn', shot: n, text: 'nothing in it is sharp: the subject may be out of the focal band' });
-    else if (m.sharpShare > JUDGE.sharpShare[1] && shot.scale !== 'wide') notes.push({ level: 'warn', shot: n, text: 'too much is sharp: it reads as a screenshot; tilt further or lean in' });
-    if (m.spread > JUDGE.spread && shot.scale !== 'wide') notes.push({ level: 'warn', shot: n, text: 'the sharp detail is scattered: there should be one subject the eye lands on' });
+    if (m.luminance > hi) warn(n, `too bright: the frame averages ${pct(m.luminance)} light (aim for ${pct(lo)} to ${pct(hi)}); tighten the light or lean in closer`, `${closer}, or a tighter \`light: { along, across }\``);
+    if (m.luminance < lo) warn(n, `too dark: the frame averages ${pct(m.luminance)}; widen the light`, 'give the shot a wider `light: { along, across }`, or a bigger `subject`');
+    if (m.black < JUDGE.black && shot.scale !== 'wide') warn(n, `only ${pct(m.black)} of the frame is black (aim for ${pct(JUDGE.black)} or more): crop tighter or tilt further`, closer);
+    if (m.sharpShare < JUDGE.sharpShare[0]) warn(n, 'nothing in it is sharp: the subject may be out of the focal band', 'measure the subject\'s box where it is during the shot, or give the shot another `subject`');
+    else if (m.sharpShare > JUDGE.sharpShare[1] && shot.scale !== 'wide') warn(n, 'too much is sharp: it reads as a screenshot; tilt further or lean in', closer);
+    if (m.spread > JUDGE.spread && shot.scale !== 'wide') warn(n, 'the sharp detail is scattered: there should be one subject the eye lands on', 'give the shot one compact `subject`: a button, a row, a menu, not a whole page');
     /* Text stays sharp while the take has at least this many of its pixels behind each film pixel at the subject. */
     const take = takes[shot.take];
     const texel = (take.viewport.dpr * (1080 / height)) / shot.mag[1];
-    if (texel < 0.6) notes.push({ level: 'warn', shot: n, text: `the subject is enlarged ${(1 / texel).toFixed(1)}x past the take's pixels, so its text softens; record with viewport.dpr ${Math.ceil(shot.mag[1] * 0.7)} or lean out` });
+    const dpr = Math.ceil(shot.mag[1] * 0.7);
+    if (texel < 0.6) warn(n, `the subject is enlarged ${(1 / texel).toFixed(1)}x past the take's pixels, so its text softens; record with viewport.dpr ${dpr} or lean out`, `set meta.viewport.dpr to ${dpr} and record again, or give the shot a bigger \`subject\``);
     const happens = Object.values(take.beats).some((t) => t >= shot.from - 0.2 && t <= shot.from + shot.length);
     /* The close-up after the payoff holds on the result: it is allowed to be still. */
     const afterPayoff = i > 0 && shots[i - 1].scale === 'wide';
-    if (!happens && !afterPayoff) notes.push({ level: 'warn', shot: n, text: 'nothing happens in it: cut in on a beat, so the UI acts while we watch' });
+    if (!happens && !afterPayoff) warn(n, 'nothing happens in it: cut in on a beat, so the UI acts while we watch', 'cut the shot `on` a beat where the UI moves, with a `lead` shorter than its `length`');
     if (i > 0) {
       const prev = shots[i - 1];
-      if (prev.scale === shot.scale && prev.diagonal === shot.diagonal) notes.push({ level: 'warn', shot: n, text: `same scale and diagonal as the shot before it, so the cut reads as a jump; flip its diagonal` });
-      if (prev.length < JUDGE.accent && shot.length < JUDGE.accent) notes.push({ level: 'warn', shot: n, text: 'two short accents in a row: let one shot breathe, or the film reads as a sizzle reel' });
+      if (prev.scale === shot.scale && prev.diagonal === shot.diagonal) warn(n, 'same scale and diagonal as the shot before it, so the cut reads as a jump; flip its diagonal', `give the shot \`diagonal: ${-shot.diagonal || 1}\``);
+      if (prev.length < JUDGE.accent && shot.length < JUDGE.accent) warn(n, 'two short accents in a row: let one shot breathe, or the film reads as a sizzle reel', `give shot ${n - 1} or ${n} a \`length\` of ${JUDGE.accent} or more`);
     }
   });
   const wides = shots.filter((s) => s.scale === 'wide');
   const total = shots.reduce((t, s) => t + s.length, 0);
-  if (wides.length === 0) notes.push({ level: 'warn', text: 'no wide shot: save one for the payoff, so it lands as a release' });
-  if (wides.length > 1) notes.push({ level: 'warn', text: `${wides.length} wide shots: keep one, for the payoff` });
-  for (const w of wides) if (w.cut < total * 0.5) notes.push({ level: 'warn', shot: w.index + 1, text: 'the wide shot comes early: hold it back for the payoff' });
+  if (wides.length === 0) warn(null, 'no wide shot: save one for the payoff, so it lands as a release', 'add a `payoff` (or a `{ on, wide: true }` shot) after the features');
+  if (wides.length > 1) warn(null, `${wides.length} wide shots: keep one, for the payoff`, 'keep one `wide: true` shot, the payoff');
+  for (const w of wides) if (w.cut < total * 0.5) warn(w.index + 1, 'the wide shot comes early: hold it back for the payoff', 'move the wide shot after the features, into the second half');
   if (!notes.length) notes.push({ level: 'ok', text: `${shots.length} shots, ${total.toFixed(1)}s: every frame reads as a film still` });
   return notes;
 }

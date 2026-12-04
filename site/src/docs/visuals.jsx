@@ -225,7 +225,7 @@ export function Grammar({ tour }) {
 export function Film() {
   return (
     <div className="demo">
-      <VideoPlayer src={media('film.mp4')} poster={media('film.webp')} width={1280} height={720} duration={26.43} label="Wrenly's launch film" sound className="mode-player is-film film-only" />
+      <VideoPlayer src={media('film.mp4')} poster={media('film.webp')} width={1920} height={1080} duration={26.43} label="Wrenly's launch film" sound className="mode-player is-film film-only" />
     </div>
   );
 }

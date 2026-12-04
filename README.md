@@ -31,25 +31,28 @@ Each is judged by its own rules: the demo by the camera's notes, the launch film
 
 ## Install
 
-| | |
-| --- | --- |
-| npm | `npm install -g @nischalskanda/dolly` |
-| pnpm | `pnpm add -g @nischalskanda/dolly` |
-| yarn | `yarn global add @nischalskanda/dolly` (Yarn 1; on Yarn 2+, use `yarn dlx @nischalskanda/dolly`) |
-| bun | `bun add -g @nischalskanda/dolly` |
+In your product's repo:
 
-Or try it without installing: `npx @nischalskanda/dolly doctor`.
+```sh
+npx @nischalskanda/dolly setup
+```
+
+It checks the machine, makes a workspace beside the repo (`../dolly-clips`, never inside it), adds the product from its `package.json`, links the agent skill into `~/.claude/skills` (and `~/.agents/skills` for Codex), and prints the prompt to paste into your agent. Run it again any time: it keeps what is already set up.
+
+To have `dolly` as a command, install it globally: `npm install -g @nischalskanda/dolly` (or `pnpm add -g`, `yarn global add`, `bun add -g`).
 
 ### What it needs
 
 - **Node 22** or newer
 - **Google Chrome**, the one you already have. Dolly never downloads a browser. To use another Chrome binary, set `DOLLY_CHROME` to its path.
-- **ffmpeg** (with libx264) and **cwebp**. On macOS: `brew install ffmpeg webp`.
+- **ffmpeg** with libx264. Dolly uses yours when it has libx264, and otherwise the one it brings (`ffmpeg-static`, an optional dependency). `DOLLY_FFMPEG` names another.
 - **A display.** A take plays in a real window off screen. A retina display gives you 2x masters, which keep leans sharp.
 
 `dolly doctor` checks all of it and prints the exact command for anything missing.
 
 ## Quick start
+
+With an agent, after `dolly setup`, paste: *Make a demo clip of shop's settings page with Dolly.* By hand:
 
 ```sh
 mkdir clips && cd clips
@@ -75,20 +78,16 @@ Dolly starts the product's dev server when it needs it and stops it afterwards. 
 - The clip reads as a shot list: establish, lean in, hold, pull back. Each shot shows the real frame it will show. Open one and it plays on repeat, and every change replays it.
 - Retime by dragging the edge between two shots on the film strip. Edges snap to the take's beats; hold Shift to drag freely.
 - Frame a shot by dragging its frame over the picture, or pick a box the take measured by name.
-- Zoom on a lens barrel you roll: it clicks into wide and the 1.35 lean, and its marks turn amber past the point where the take goes soft.
+- Each shot is four plain choices: when (on the strip), what it frames, how close it goes (Subtle, Close or Tight), and its pace (Snappy or Gentle). A wash is one switch.
 - If a move runs through a change, or past a beat, a note says so and offers the fix in one click.
 - Put the clip in a frame: a card on a background, in a browser window if you like, that grows to fill the clip as the camera leans in.
-- Every action has a quiet sound, from the lens ticking to two soft bells when a render finishes. The speaker in the bar turns them off.
+- Every action has a quiet sound, from a beat snapping to two soft bells when a render finishes. The speaker in the bar turns them off.
 - **Save** writes the clip's camera. **Render** makes the clip and shows it beside the preview. A camera you saved stays yours: recording again keeps it.
 - A clip with a launch film has **Direct the film**: every shot as the film renders it, its cut, subject, scale and length, the ending's copy, and the judge.
 
 ### With an agent: the CLI and the skill
 
-Every step is a command, so any coding agent that can run a shell can drive Dolly. Scenarios are code, and agents write most of them. `skill/SKILL.md` tells an agent when to reach for Dolly and how to get from "a clip of the settings page" to a take ready for you to direct. For Claude Code:
-
-```sh
-ln -s "$(npm root -g)/@nischalskanda/dolly/skill" ~/.claude/skills/dolly
-```
+Every step is a command, so any coding agent that can run a shell can drive Dolly. Scenarios are code, and agents write most of them. `skill/SKILL.md` tells an agent when to reach for Dolly and how to get from "a clip of the settings page" to a take ready for you to direct. `dolly setup` installs it for Claude Code, Codex and Cursor; `npx skills add RexO77/dolly` works too.
 
 The agent records and checks the take; you direct it in the Studio. More in [docs/agents.md](docs/agents.md).
 
@@ -128,14 +127,16 @@ Each stage re-runs from what the last one wrote, so you can re-direct or re-rend
 
 | Command | What it does |
 | --- | --- |
-| `dolly init [project]` | make a workspace, or add a product to it (`--from`, `--base`, `--port`, `--alias`) |
+| `dolly setup` | in a product's repo: check the machine, make a workspace beside it, add the product, install the skill |
+| `dolly init [project]` | make a workspace, or add a product to it (`--from`, `--base`, `--port`, `--alias`), or a scenario to a project (`--demo`, `--launch`) |
 | `dolly doctor [project]` | check this machine has what Dolly needs |
 | `dolly inspect <project> [path]` | list a page's controls and their boxes, with a screenshot |
 | `dolly record <project> <clip...>` | record a take and build its camera (`--takes N`, `--render`, `--redirect`, `--query k=v`) |
+| `dolly check <project> [clip...]` | tell whether a clip is ready, with the fix for each failure (`--json`) |
 | `dolly studio <project> [clip]` | open the Studio (`--open`, `--port N`), or print shot lists (`--text`) |
-| `dolly render <project> [clip...]` | render clips and their posters into `out/` |
+| `dolly render <project> [clip...]` | render clips and their posters into `out/` (`--draft` for a quick one) |
 | `dolly deliver <project> [clip...]` | copy renders to the folder they ship from (`--yes` to replace, `--stills`) |
-| `dolly film <project> [clip...]` | make a clip's launch film and judge it (`--judge` only judges, `--redirect`) |
+| `dolly film <project> [clip...]` | make a clip's launch film and judge it (`--draft`, `--judge` only judges, `--redirect`) |
 | `dolly list [project]` | show the projects, their clips and where each stands |
 | `dolly direct <project> [clip...]` | rebuild cameras from saved takes (`--redirect` for Studio cameras too) |
 | `dolly poster <project> <clip> --at S` | take the poster from one moment |

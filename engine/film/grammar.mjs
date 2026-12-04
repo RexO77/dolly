@@ -9,7 +9,15 @@
  */
 
 /** The film itself: 24 frames a second, with a 180 degree shutter's motion blur and fine grain. */
-export const FILM = { width: 1920, height: 1080, fps: 24, subframes: 4, shutter: 0.5, grain: 4, crf: 16 };
+export const FILM = { width: 1920, height: 1080, fps: 24, subframes: 4, shutter: 0.5, grain: 4, crf: 16, preset: 'slow', decode: 1 };
+
+/**
+ * The take a film is cut from, as its scenario's `meta` asks for it: four
+ * times the pixels (close-ups magnify up to 6.5 times), the product's dark
+ * mode (a dark slab in a black void), and four times slower (frames enough
+ * for smooth 24 fps at that size).
+ */
+export const TAKE = { dpr: 4, colorScheme: 'dark', slow: 4 };
 
 /*
  * Scales, measured as the UI's magnification at the focal point over its
@@ -34,6 +42,31 @@ export const DRIFT = { track: 0.06, push: 0.03, turn: 1.5 };
 
 /** Shot lengths: a process shot is watched, a punctuation shot is an accent. Seconds. */
 export const LENGTH = { process: [5, 9], punctuation: [2, 3.5], lead: 0.5, hold: 0.75 };
+
+/**
+ * A shot's length when the film does not give one: an accent on a small
+ * subject, a look at a bigger one, the payoff. And how far before its beat
+ * a shot cuts in, so the action starts just after the cut. Seconds.
+ */
+export const SHOT = { accent: 2.4, look: 3.2, payoff: 3.6, lead: 0.6 };
+
+/**
+ * The launch film template: a hook, up to three features, a wide payoff and
+ * what it left, then the ending, 30 to about 40 seconds in all. Each part's
+ * length in seconds: a feature's look stretches within `look` toward the
+ * shortest film, `detail` is the accent on what a feature changed, `after`
+ * cuts in `afterDelay` past the payoff's beat, once the result has landed.
+ */
+export const TEMPLATE = { features: 3, shortest: 30, hook: 2.4, look: [4, 6], detail: 2.6, payoff: 4, after: 2.8, afterDelay: 1.2 };
+
+/**
+ * A draft: the same film, quick to make and small, to check a cut before the
+ * final. Half the size, one subframe (no motion blur), no grain, a fast
+ * encode, and the master decoded at half its pixels (the frame is half the
+ * size, so the text is as sharp as in the final). It renders as
+ * <clip>-film-draft and is never delivered.
+ */
+export const DRAFT = { scale: 0.5, subframes: 1, grain: 0, crf: 26, preset: 'veryfast', decode: 0.5 };
 
 /** How long the light trails the subject, and how long a rack of focus takes. Seconds. */
 export const LIGHT_LAG = 0.4;

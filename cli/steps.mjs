@@ -58,11 +58,11 @@ export async function startProduct(ui, project) {
   return server;
 }
 
-/** Render a clip as a step with a progress bar. Returns the summary rows for what it made. */
-export async function renderOne(ui, project, clip) {
-  const step = ui.step('rendering');
-  const result = await render(project, clip, { onProgress: (done, total) => step.progress(done, total) });
-  step.done('rendered', [`${result.width}x${result.height}`, seconds(result.duration), `${result.frames} frames`, `in ${duration(step.elapsed())}`]);
+/** Render a clip (or its `draft`) as a step with a progress bar. Returns the summary rows for what it made. */
+export async function renderOne(ui, project, clip, { draft = false } = {}) {
+  const step = ui.step(draft ? 'rendering a draft' : 'rendering');
+  const result = await render(project, clip, { draft, onProgress: (done, total) => step.progress(done, total) });
+  step.done(draft ? 'rendered a draft' : 'rendered', [`${result.width}x${result.height}`, seconds(result.duration), `${result.frames} frames`, `in ${duration(step.elapsed())}`]);
   result.warnings.forEach((w) => ui.note(w));
   return [fileRow(ui, project, result.out), fileRow(ui, project, result.poster)];
 }

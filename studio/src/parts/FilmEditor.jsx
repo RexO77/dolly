@@ -81,7 +81,8 @@ function subjectName(subject) {
 function ShotRow({ film, shot, open, onToggle, notes }) {
   const spec = film.spec.shots[shot.index];
   const beatNow = film.beats.reduce((best, b) => (Math.abs(b.t - (spec.at + 0.6)) < Math.abs(best.t - (spec.at + 0.6)) ? b : best), film.beats[0] ?? { label: '', t: 0 });
-  const set = (patch) => film.setShot(shot.index, patch);
+  const set = (patch, opts) => film.setShot(shot.index, patch, opts);
+  const settle = () => film.settle();
   return (
     <li className={cx('shot', open && 'open', notes.length && 'noted')}>
       <button type="button" className="shot-summary" onClick={() => { sound.select(); onToggle(); }} aria-expanded={open}>
@@ -98,22 +99,20 @@ function ShotRow({ film, shot, open, onToggle, notes }) {
         {open && (
           <motion.div className="shot-body" {...reveal}>
             <div className="shot-controls">
-              <Field label="Cuts on" hint="The moment the shot cuts in on: just before it, so the action starts as it opens.">
+              <Field label="When">
                 <Segmented size="s" label="Cuts on" value={beatNow?.label} onChange={(label) => film.cutOn(shot.index, label)} options={film.beats.map((b) => ({ value: b.label, label: b.label }))} />
+                <span className="when">
+                  <span>cuts in at</span>
+                  <Value className="value-quiet" label="Cuts in at, in the take" value={spec.at} step={0.01} min={0} max={film.take.master.duration - 0.5} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => set({ at: v }, { live })} onSettle={settle} />
+                  <span>for</span>
+                  <Value className="value-quiet" label="Lasts" value={spec.length} step={0.01} min={1} max={10} format={(v) => `${v.toFixed(2)}s`} onChange={(v, live) => set({ length: v }, { live })} onSettle={settle} />
+                </span>
               </Field>
-              <Field label="Timing">
-                <div className="values">
-                  <span className="values-label">from</span>
-                  <Value label="Cuts in at, in the take" value={spec.at} step={0.01} min={0} max={film.take.master.duration - 0.5} format={(v) => `${v.toFixed(2)}s`} onChange={(v) => set({ at: v })} />
-                  <span className="values-label">lasts</span>
-                  <Value label="Lasts" value={spec.length} step={0.01} min={1} max={10} format={(v) => `${v.toFixed(2)}s`} onChange={(v) => set({ length: v })} />
-                </div>
+              <Field label="What">
+                <Segmented size="s" label="What" value={typeof spec.subject === 'string' ? spec.subject : 'custom'} onChange={(v) => v !== 'custom' && set({ subject: v })} options={[...film.boxes.map((b) => ({ value: b, label: b })), ...(typeof spec.subject === 'string' ? [] : [{ value: 'custom', label: subjectName(spec.subject) }])]} />
               </Field>
-              <Field label="Looks at">
-                <Segmented size="s" label="Looks at" value={typeof spec.subject === 'string' ? spec.subject : 'custom'} onChange={(v) => v !== 'custom' && set({ subject: v })} options={[...film.boxes.map((b) => ({ value: b, label: b })), ...(typeof spec.subject === 'string' ? [] : [{ value: 'custom', label: subjectName(spec.subject) }])]} />
-              </Field>
-              <Field label="Scale" hint={spec.scale ? undefined : 'Chosen from the size of what it looks at.'}>
-                <Segmented size="s" label="Scale" value={spec.scale ?? 'auto'} onChange={(v) => set({ scale: v === 'auto' ? undefined : v })} options={[{ value: 'auto', label: 'Auto' }, { value: 'extreme', label: 'Extreme' }, { value: 'macro', label: 'Close' }, { value: 'medium', label: 'Medium' }, { value: 'wide', label: 'Wide' }]} />
+              <Field label="How close">
+                <Segmented size="s" label="How close" value={spec.scale ?? 'auto'} onChange={(v) => set({ scale: v === 'auto' ? undefined : v })} options={[{ value: 'auto', label: 'Auto', title: 'Chosen from the size of what it looks at' }, { value: 'extreme', label: 'Extreme' }, { value: 'macro', label: 'Close' }, { value: 'medium', label: 'Medium' }, { value: 'wide', label: 'Wide' }]} />
               </Field>
               {notes.length > 0 && (
                 <div className="list-notes">
@@ -273,18 +272,18 @@ export function FilmEditor({ name, onHome }) {
           </div>
         </section>
         <aside className="list" aria-label="Shots">
-          <section className="washes">
+          <section className="panel-section">
             <header className="list-head section-head">
               <div>
                 <h2>Shots</h2>
-                <p className="list-sub">{shots.length} shots, {fmt(film.length)}s, then the copy and the logo. Each cuts in on a moment, looks at one thing, and flips its diagonal from the last.</p>
+                <p className="list-sub">{shots.length} shots, {fmt(film.length)}s, then the copy and the logo.</p>
               </div>
             </header>
             <ol className="shots">
               {shots.map((s) => <ShotRow key={s.index} film={film} shot={s} open={open === s.index} notes={shotNotes(s.index)} onToggle={() => { setOpen(open === s.index ? -1 : s.index); setSelected(s.index); setT(null); }} />)}
             </ol>
           </section>
-          <section className="washes">
+          <section className="panel-section">
             <header className="list-head section-head">
               <div>
                 <h2>Ending</h2>
@@ -300,11 +299,11 @@ export function FilmEditor({ name, onHome }) {
               </Field>
             </div>
           </section>
-          <section className="washes">
+          <section className="panel-section">
             <header className="list-head section-head">
               <div>
                 <h2>The judge</h2>
-                <p className="list-sub">Reads every shot’s middle frame like a film still, and the cut like an edit.</p>
+                <p className="list-sub">Reads each shot like a film still.</p>
               </div>
               <Button size="s" onClick={judge} disabled={judging}>{judging ? 'Judging…' : film.notes ? 'Judge it again' : 'Judge it'}</Button>
             </header>

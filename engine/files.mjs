@@ -18,12 +18,18 @@ export function writeJson(path, value) {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+/** Whether a render is a draft (`<clip>-draft.mp4`, its poster, `<clip>-film-draft.mp4`): quick checks, never shipped. */
+export const isDraft = (path) => /-draft(-poster)?\.(mp4|webp)$/.test(basename(path));
+
 /**
  * Copy `files` into `dir`. A file already there with the same bytes is
  * left alone; one that differs is shipped, so it is kept unless `overwrite`.
- * Returns {copied, same, held}, each a list of destination paths.
+ * A draft is never delivered. Returns {copied, same, held}, each a list of
+ * destination paths.
  */
 export function deliverFiles(files, dir, { overwrite = false } = {}) {
+  const draft = files.find(isDraft);
+  if (draft) throw new Error(`${basename(draft)} is a draft, which is never delivered; render the final (without --draft) and deliver that`);
   const result = { copied: [], same: [], held: [] };
   for (const file of files) {
     const to = join(dir, basename(file));

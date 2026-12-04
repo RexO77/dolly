@@ -39,13 +39,44 @@ export const SMOOTH_CURVE = [0.65, 0, 0.35, 1];
 /** A focus rect fills at most this share of the view, so its edges never touch the frame. */
 export const FOCUS_FILL = 0.92;
 
+/*
+ * How close a lean goes, by name: the Studio's three choices. Close is the
+ * lean itself. The steps are even in how much the picture grows (log z), so
+ * each reads as the same step: Subtle is half the lean's push (1.35 ** 0.5
+ * = 1.16), a nudge that keeps the whole layout in view. Tight is as far as
+ * a lean goes before the grammar calls it too far (10% past LEAN_Z, 1.485),
+ * kept just inside that, and inside the real pixels of a 2x take delivered
+ * at 1920 wide (1.5), so text stays sharp.
+ */
+export const CLOSENESS = { subtle: 1.16, close: LEAN_Z, tight: 1.48 };
+/*
+ * How a move travels, by name, as the `ease` a keyframe arrives on. Snappy
+ * is the zero-bounce spring above: quick off the mark, a long soft settle.
+ * Gentle is smootherstep: it leaves as slowly as it lands, with a lower top
+ * speed, so the camera drifts in rather than springs. Both are still at the
+ * end, so the grammar's settle holds either way.
+ */
+export const PACE = { snappy: 'spring', gentle: 'smooth' };
+
 /** The spotlight: a fixed warm paper colour, rgb(245, 239, 230), at 72% over everything but the subject. */
 export const WASH = [245, 239, 230];
 export const WASH_ALPHA = 0.72;
 /** The spotlight's corner radius, in CSS px. */
 export const SPOT_RADIUS = 6;
+/** A spotlight starts to fade in this long before its lean has settled, and fades in over SPOT_FADE. */
+export const SPOT_LEAD = 0.15;
+export const SPOT_FADE = 0.45;
 /** Master pixels per delivered pixel below which a lean is called soft: a 2% enlargement does not show, more than that blurs text. */
 export const SOFT_BELOW = 0.98;
+
+/**
+ * A draft: the same clip, quick to make and small, to check a cut before
+ * the final. Half the delivery's size from the master decoded at half its
+ * pixels (so a lean is as sharp as in the final), a fast encode, and a
+ * small poster. It renders beside the final as <clip>-draft and is never
+ * delivered.
+ */
+export const DRAFT = { scale: 0.5, decode: 0.5, crf: 28, x264: 'veryfast', poster: { width: 720, quality: 70 } };
 
 /*
  * The frame: the clip shown as a card on a background, flat, with no
@@ -116,7 +147,7 @@ export function shots(list, { at, boxes, length }) {
         last.out = r3(hopAt + 0.1);
         spots.push({ ...focus, in: r3(hopAt), out: r3(holdTo), fade: 0.5 });
       } else {
-        spots.push({ ...focus, in: r3(settled - 0.15), out: r3(holdTo), fade: 0.45 });
+        spots.push({ ...focus, in: r3(settled - SPOT_LEAD), out: r3(holdTo), fade: SPOT_FADE });
       }
     }
     prev = { focus, holdTo, spot: s.spot === true };

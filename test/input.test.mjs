@@ -1,13 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { helpers, fraction } from '../engine/input.mjs';
-import { ease, seeded } from '../engine/motion.mjs';
+import { driveClock, ease, seeded } from '../engine/motion.mjs';
 
-/** A page that takes input and draws nothing: enough for the hand. */
-function fakePage() {
+/**
+ * A page that takes input and draws only `boxes` ({name, x, y, w, h}) on a
+ * body: enough for the hand, and for what it would hover.
+ */
+function fakePage(boxes = []) {
   const events = [];
+  const body = { name: 'body', parentElement: null };
+  const elements = boxes.map((box) => ({ ...box, parentElement: body }));
+  const under = (x, y) => elements.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) ?? body;
+  globalThis.document = { elementFromPoint: under };
   return {
     events,
+    under,
+    evaluate: async (fn, arg) => fn(arg),
     mouse: {
       move: async (x, y) => events.push(['move', Math.round(x), Math.round(y)]),
       down: async () => events.push(['down']),
@@ -17,8 +26,8 @@ function fakePage() {
   };
 }
 
-function recording() {
-  const page = fakePage();
+function recording(boxes) {
+  const page = fakePage(boxes);
   const h = helpers(page, { width: 1440, height: 900 });
   h.clock.zero = performance.now();
   return { page, h };
@@ -70,4 +79,66 @@ test('every hand curve runs from 0 to 1', () => {
 test('a box becomes fractions of the viewport, padded', () => {
   assert.deepEqual(fraction({ x: 144, y: 90, w: 288, h: 180 }, { width: 1440, height: 900 }, 0), { x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
   assert.deepEqual(fraction({ x: 150, y: 96, w: 276, h: 168 }, { width: 1440, height: 900 }, 6), { x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
+});
+
+/* A menu: the hand has pressed Todo, and picks Done past the two between. */
+const MENU = ['todo', 'progress', 'review', 'done'].map((name, i) => ({ name, x: 100, y: 100 + i * 32, w: 200, h: 28 }));
+
+test('a glide lights up only what it leaves and what it lands on', async () => {
+  const { page, h } = recording(MENU);
+  await h.move(150, 114);
+  await h.path({ x: 160, y: 210 }, 60);
+  const moves = page.events.filter(([kind]) => kind === 'move');
+  const hovered = moves.map(([, x, y]) => page.under(x, y).name);
+  assert.ok(moves.length > 2, 'it still glides');
+  assert.ok(!hovered.includes('progress') && !hovered.includes('review'), `hovered ${[...new Set(hovered)]}`);
+  assert.equal(hovered.at(-1), 'done');
+  assert.deepEqual(moves.at(-1).slice(1), [160, 210]);
+});
+
+test('a sweep hovers everything on the way, for a drag', async () => {
+  const { page, h } = recording(MENU);
+  await h.move(150, 114);
+  await h.path({ x: 160, y: 210 }, 60, { sweep: true });
+  const hovered = page.events.filter(([kind]) => kind === 'move').map(([, x, y]) => page.under(x, y).name);
+  assert.ok(hovered.includes('progress') && hovered.includes('review'));
+});
+
+test('a sweep still crosses everything on a slow machine, where each move takes long', async () => {
+  const { page, h } = recording(MENU);
+  const move = page.mouse.move.bind(page.mouse);
+  page.mouse.move = async (x, y) => {
+    await new Promise((done) => setTimeout(done, 25));
+    return move(x, y);
+  };
+  await h.move(150, 114);
+  await h.path({ x: 160, y: 210 }, 60, { sweep: true });
+  const hovered = page.events.filter(([kind]) => kind === 'move').map(([, x, y]) => page.under(x, y).name);
+  assert.ok(hovered.includes('progress') && hovered.includes('review'), `hovered ${[...new Set(hovered)]}`);
+  assert.deepEqual(page.events.filter(([kind]) => kind === 'move').at(-1).slice(1), [160, 210]);
+});
+
+test('a slow take\'s page clock keeps to wall time over slow, however long each advance takes', async () => {
+  let wall = 0;
+  const lag = seeded(7);
+  const advances = [];
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  const stop = driveClock({
+    slow: 4,
+    now: () => wall,
+    wait: async (ms) => {
+      await turn();
+      wall += ms;
+    },
+    /* Each advance is a round trip of 0 to 30ms. */
+    advance: async (ms) => {
+      advances.push(ms);
+      wall += lag.between(0, 30);
+    },
+  });
+  while (wall < 20000) await turn();
+  const advanced = await stop();
+  assert.ok(advances.every((ms) => Number.isInteger(ms) && ms > 0), 'whole, forward steps');
+  assert.equal(advances.reduce((a, b) => a + b, 0), advanced);
+  assert.ok(Math.abs(advanced - wall / 4) < 12, `${advanced}ms advanced in ${wall}ms of wall time at a quarter speed`);
 });
