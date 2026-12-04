@@ -5,7 +5,7 @@ import { BACKDROPS, CARD_RADIUS, CARD_SHADOW, WINDOW_BAR } from './camera/gramma
 import { resolveShots, shotAt } from './film/shots.mjs';
 import { visibleCrop } from './film/crop.mjs';
 import { pyramid, renderFilmFrame } from './film/frame.mjs';
-import { DRIFT } from './film/grammar.mjs';
+import { DRIFT, FILM } from './film/grammar.mjs';
 
 /** Every number behind a close-up. */
 export const CLOSEUP = {
@@ -16,6 +16,7 @@ export const CLOSEUP = {
   /** The most space around the subject on a flat card, in CSS pixels; a small subject gets half its smaller side, never under `minPadding`. */
   padding: 32,
   minPadding: 8,
+  maxPadding: 256,
   /** The film look's depth of field as a share of a launch film's: a still is read, not glimpsed. */
   depth: 0.4,
   /** The highest pixel ratio a page is rendered at, and the widest capture Chrome makes. */
@@ -23,6 +24,7 @@ export const CLOSEUP = {
   maxCapture: 16384,
   /** The background when none is named. */
   background: 'dusk',
+  video: { seconds: 4, fps: { flat: 30, film: FILM.fps }, push: 0.04, depth: 1, crf: FILM.crf, preset: FILM.preset, workers: 4 },
 };
 
 const REFERENCE_HEIGHT = 1080;
@@ -78,6 +80,33 @@ export function planFlat(subject, size, { width, height, padding, context = fals
   return { region, pad, want, scale, bar, k };
 }
 
+export function closeupTiming(look, { seconds = CLOSEUP.video.seconds, fps = CLOSEUP.video.fps[look], loop = false } = {}) {
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('video seconds must be a positive number');
+  if (!Number.isFinite(fps) || fps <= 0) throw new Error('video fps must be a positive number');
+  const frames = Math.round(seconds * fps);
+  if (!Number.isSafeInteger(frames) || frames < (loop ? 3 : 2)) throw new Error('a video needs at least two frames, or three for a loop');
+  return { fps, frames, seconds: frames / fps, loop };
+}
+
+/** A loop retraces the same move, easing to a stop at both ends. */
+export function moveProgress(frame, { frames, loop }) {
+  const t = Math.max(0, Math.min(frames - 1, frame)) / (frames - 1);
+  return loop ? (1 - Math.cos(2 * Math.PI * t)) / 2 : t;
+}
+
+/** Leave room for the push even when the source is already at its density cap. */
+export function planFlatPush(plan, density) {
+  const factor = 1 + CLOSEUP.video.push;
+  const peak = Math.min(plan.want * factor, density);
+  return { start: peak / factor, peak };
+}
+
+export function flatPushScale({ start, peak }, frame, timing) {
+  const t = moveProgress(frame, timing);
+  const eased = timing.loop ? t : t * t * (3 - 2 * t);
+  return start + (peak - start) * eased;
+}
+
 /** The colour most of a picture's outer ring has: what padding around it should be. */
 export function edgeColour(data, w, h) {
   const counts = new Map();
@@ -129,9 +158,9 @@ export function renderFlat(img, plan, { width, height, ...opts }, ratio = 1) {
  * The film look's shot: a launch film's hero shot on the subject, its
  * magnification held to what the source can give at this output height. Pure.
  */
-export function planFilm(subject, size, { width, height, maxDensity, mag }) {
+export function planFilm(subject, size, { width, height, maxDensity, mag, length = 3 }) {
   const take = { viewport: { width: size.w, height: size.h, dpr: 1 }, boxes: { pick: subject } };
-  const shotOf = (m) => resolveShots({ take: 'pick', shots: [{ at: 0, length: 3, subject: 'pick', ...(m ? { mag: m } : {}) }] }, { pick: take })[0];
+  const shotOf = (m) => resolveShots({ take: 'pick', shots: [{ at: 0, length, subject: 'pick', ...(m ? { mag: m } : {}) }] }, { pick: take })[0];
   let shot = shotOf(mag);
   /* Output pixels per CSS pixel at the shot's closest moment. */
   const per = (s) => (s.mag[1] * height) / REFERENCE_HEIGHT;
@@ -140,8 +169,8 @@ export function planFilm(subject, size, { width, height, maxDensity, mag }) {
   return { shot, take, want, scale: per(shot), width };
 }
 
-export function filmView(shot, width, height, depth = CLOSEUP.depth) {
-  const view = shotAt(shot, shot.length / 2, width, height);
+export function filmView(shot, width, height, depth = CLOSEUP.depth, t = shot.length / 2) {
+  const view = shotAt(shot, t, width, height);
   view.look.blur = { k: view.look.blur.k * depth, max: view.look.blur.max * depth };
   return view;
 }

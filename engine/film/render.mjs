@@ -12,7 +12,7 @@ import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { decodeFrames, encoder, ffmpeg, frameCount } from '../ffmpeg.mjs';
 import { foley, wav } from './foley.mjs';
 import { WorkerPool, partialOf } from '../render.mjs';
-import { resolveShots, shotAt } from './shots.mjs';
+import { resolveShots, shotAt, shutterOffsets } from './shots.mjs';
 import { visibleCrop } from './crop.mjs';
 import { pyramid, renderFilmFrame } from './frame.mjs';
 import { setEnding, endingFrames } from './ending.mjs';
@@ -21,9 +21,8 @@ import { FILM } from './grammar.mjs';
 export { visibleCrop } from './crop.mjs';
 
 /** The camera and look for each moment the shutter is open around shot time `t`. */
-function shutter(shot, t, { fps, subframes, shutter: open }, OW, OH) {
-  const k = Math.max(1, subframes);
-  return Array.from({ length: k }, (_, i) => shotAt(shot, t + ((i + 0.5) / k - 0.5) * (open / fps), OW, OH));
+function shutter(shot, t, opts, OW, OH) {
+  return shutterOffsets(opts).map((offset) => shotAt(shot, t + offset / opts.fps, OW, OH));
 }
 
 /** Copy a crop out of a packed RGB frame W wide. */

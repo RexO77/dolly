@@ -5,7 +5,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fitWindow, launchPersistentChrome } from './browser.mjs';
-import { CLOSEUP, slug } from './closeup.mjs';
+import { capturedPixels, CLOSEUP, closeupVideo, slug } from './closeup.mjs';
+import { colourBackground } from './closeup-frame.mjs';
 import { readJson } from './files.mjs';
 import { expand, findRoot, loadWorkspace } from './workspace.mjs';
 
@@ -100,26 +101,36 @@ function pngDimensions(png) {
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-/** Reserve each name atomically so simultaneous saves can never overwrite. */
+/** Reserve each output exclusively. A video and poster share the same stem. */
+async function saveOpenFiles(dir, name, files) {
+  let stem = slug(name);
+  if (windowsDevice.test(stem)) stem = `closeup-${stem}`;
+  for (let n = 1; ; n += 1) {
+    const paths = [];
+    try {
+      for (const [ext, file] of files) {
+        const path = join(dir, `${stem}${n === 1 ? '' : `-${n}`}.${ext}`);
+        await copyFile(file, path, constants.COPYFILE_EXCL);
+        paths.push(path);
+      }
+      return paths;
+    } catch (error) {
+      await Promise.all(paths.map((path) => rm(path)));
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+}
+
 export async function saveOpenPng(dir, png, name) {
   const bytes = Buffer.from(png, 'base64');
   pngDimensions(bytes);
-  let stem = slug(String(name ?? '').replace(/\.png$/i, ''));
-  if (windowsDevice.test(stem)) stem = `closeup-${stem}`;
   await mkdir(dir, { recursive: true });
   const temp = await mkdtemp(join(dir, '.dolly-'));
   const file = join(temp, 'capture.png');
   try {
     await writeFile(file, bytes);
-    for (let n = 1; ; n += 1) {
-      const path = join(dir, `${stem}${n === 1 ? '' : `-${n}`}.png`);
-      try {
-        await copyFile(file, path, constants.COPYFILE_EXCL);
-        return { path };
-      } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
-      }
-    }
+    const [path] = await saveOpenFiles(dir, String(name ?? '').replace(/\.png$/i, ''), [['png', file]]);
+    return { path };
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -179,6 +190,62 @@ async function capture({ page, frame }, target, { scale: requested } = {}) {
   }
 }
 
+async function saveOpenVideo(dir, { page, frame }, target, options, grab) {
+  const { look = 'flat', size = 'landscape', padding, window: windowFrame, background: colour, backgroundPng } = options ?? {};
+  if (!['flat', 'film'].includes(look) || !Object.hasOwn(CLOSEUP.sizes, size)) throw new Error('choose a video look and size from the toolbar');
+  if (padding != null && (!Number.isFinite(padding) || padding < 0 || padding > CLOSEUP.maxPadding)) throw new Error(`choose a padding between 0 and ${CLOSEUP.maxPadding}`);
+  let background;
+  if (look === 'flat') {
+    background = typeof colour === 'string' ? colourBackground(colour) : undefined;
+    if (colour !== undefined && !background) throw new Error('choose a background from the toolbar');
+    if (backgroundPng !== undefined) {
+      background = Buffer.from(backgroundPng, 'base64');
+      pngDimensions(background);
+    }
+  }
+  const { x, y, width, height } = target ?? {};
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) throw new Error('pick a visible part of the page');
+  const box = await pageRect(frame, { x, y, width, height });
+  const main = page.mainFrame();
+  const viewport = await main.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+  const toolbar = main.locator('[data-dolly-kit]');
+  const setCapturing = (active) => toolbar.evaluateAll((hosts, hide) => {
+    for (const host of hosts) host.toggleAttribute('data-dolly-capturing', hide);
+  }, active);
+  const source = {
+    kind: 'page', size: viewport, maxDensity: maxScale,
+    grab: (rect, scale) => grab(async () => {
+      try {
+        await setCapturing(true);
+        const shot = await capture({ page, frame: main }, { x: rect.x, y: rect.y, width: rect.w, height: rect.h }, { scale });
+        return capturedPixels(Buffer.from(shot.png, 'base64'), rect, shot.scale);
+      } finally {
+        await setCapturing(false).catch(() => {});
+      }
+    }),
+  };
+  await mkdir(dir, { recursive: true });
+  const temp = await mkdtemp(join(dir, '.dolly-'));
+  try {
+    let reported = 0;
+    const made = await closeupVideo({
+      source, subject: { x: box.x, y: box.y, w: box.width, h: box.height }, look, size, padding, window: Boolean(windowFrame), background,
+      out: join(temp, 'video.mp4'), loop: true,
+      onProgress(done, total) {
+        const percent = Math.floor(done * 100 / total);
+        const bucket = Math.floor(percent / 5);
+        if (bucket === reported) return;
+        reported = bucket;
+        void frame.evaluate((detail) => window.dispatchEvent(new CustomEvent('dolly:video-progress', { detail })), percent).catch(() => {});
+      },
+    });
+    const [poster, path] = await saveOpenFiles(dir, `dolly-${look}`, [['png', made.poster], ['mp4', made.path]]);
+    return { path, poster };
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
 function outputDir({ to, workspace, out }) {
   if (to) return expand(to);
   if (workspace || process.env.DOLLY_WORKSPACE || findRoot()) {
@@ -203,6 +270,20 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
   const saved = [];
   const saves = new Set();
   const captures = new WeakMap();
+  let videoPending;
+  const queueCapture = (page, run) => {
+    const pending = (captures.get(page) ?? Promise.resolve()).then(run, run);
+    captures.set(page, pending);
+    return pending;
+  };
+  const trackSave = (pending) => {
+    saves.add(pending);
+    return pending.finally(() => saves.delete(pending));
+  };
+  const reportSave = (path) => {
+    saved.push(path);
+    onSave?.(path);
+  };
   const closed = Promise.withResolvers();
   const close = () => closing ??= (async () => {
     try {
@@ -262,22 +343,25 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
       switch (operation) {
         case 'info':
           return { host: 'dolly-open', version, maxScale };
-        case 'capture': {
-          const { page } = source;
-          const run = () => capture(source, ...args);
-          const pending = (captures.get(page) ?? Promise.resolve()).then(run, run);
-          captures.set(page, pending);
-          return pending;
-        }
+        case 'capture':
+          return queueCapture(source.page, () => capture(source, ...args));
         case 'save': {
           if (closing) throw new Error('the Dolly window is closing');
-          const pending = saveOpenPng(dir, ...args).then(({ path }) => {
-            saved.push(path);
-            onSave?.(path);
+          return trackSave(saveOpenPng(dir, ...args).then(({ path }) => {
+            reportSave(path);
             return { path };
-          });
-          saves.add(pending);
-          return pending.finally(() => saves.delete(pending));
+          }));
+        }
+        case 'video': {
+          if (closing) throw new Error('the Dolly window is closing');
+          if (videoPending) throw new Error('Dolly is already saving a video');
+          const [target, options] = args;
+          videoPending = saveOpenVideo(dir, source, target, options, (run) => queueCapture(source.page, run)).then(({ path, poster }) => {
+            reportSave(poster);
+            reportSave(path);
+            return { path };
+          }).finally(() => { videoPending = null; });
+          return trackSave(videoPending);
         }
         default:
           throw new Error('unknown Dolly host operation');
@@ -288,6 +372,7 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
         value: Object.freeze({
           capture: (target, options) => window.__dollyOpen('capture', target, options),
           save: (png, name) => window.__dollyOpen('save', png, name),
+          video: (target, options) => window.__dollyOpen('video', target, options),
           info: () => window.__dollyOpen('info'),
         }),
       });

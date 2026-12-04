@@ -11,6 +11,18 @@
  */
 import { projection, invert } from './camera.mjs';
 
+/** Average the camera's positions across the shutter, then quantize to RGB. */
+export function renderExposure(levels, plane, views, width, height) {
+  const sum = new Float32Array(width * height * 3);
+  for (const { cam, look } of views) {
+    const img = renderFilmFrame(levels, plane, cam, look, width, height);
+    for (let i = 0; i < sum.length; i += 1) sum[i] += img[i];
+  }
+  const out = new Uint8Array(sum.length);
+  for (let i = 0; i < out.length; i += 1) out[i] = Math.max(0, Math.min(255, Math.round(sum[i] / views.length)));
+  return out;
+}
+
 /* ─────────────────────────────────────────────────────────
  * Mipmaps: the master, halved again and again, so a far, foreshortened
  * part of the plane is sampled from a copy as small as it appears and

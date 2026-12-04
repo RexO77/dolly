@@ -23,7 +23,7 @@ export { ensureServer } from './server.mjs';
 export { record } from './record.mjs';
 export { direct, render, poster, deliver, status, specFor } from './stages.mjs';
 export { shootStills, deliverStills } from './stills.mjs';
-export { closeup, pageSource, imageSource, writePng } from './closeup.mjs';
+export { closeup, closeupVideo, pageSource, imageSource, writePng } from './closeup.mjs';
 export { openSite } from './open.mjs';
 export { storyboard, formatStoryboard } from './storyboard.mjs';
 

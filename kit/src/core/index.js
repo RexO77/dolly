@@ -29,11 +29,29 @@ async function save(blob, name) {
     download(blob, name);
     return null;
   }
+  const { path } = await hostSave(await base64(blob), name);
+  return path;
+}
+
+async function base64(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const { path } = await hostSave(btoa(binary), name);
-  return path;
+  return btoa(binary);
+}
+
+async function coverPng(file, width, height) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = new OffscreenCanvas(width, height);
+    const scale = Math.max(width / bitmap.width, height / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    canvas.getContext('2d', { alpha: false }).drawImage(bitmap, (width - w) / 2, (height - h) / 2, w, h);
+    return base64(await canvas.convertToBlob({ type: 'image/png' }));
+  } finally {
+    bitmap.close();
+  }
 }
 
 function download(blob, name) {
@@ -57,6 +75,8 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
   host.setAttribute('data-dolly-kit', '');
   const shadow = host.attachShadow({ mode: 'open' });
   const $ = view(shadow);
+  const video = window.__dollyHost?.video;
+  $('video').hidden = !video;
   document.documentElement.append(host);
   const controller = new AbortController();
   const { signal } = controller;
@@ -148,7 +168,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
   }
 
   function actions() {
-    $('save').disabled = $('copy').disabled = !ready || Boolean(exportController);
+    $('save').disabled = $('copy').disabled = $('video').disabled = !ready || Boolean(exportController);
   }
 
   function applyIssues(issues) {
@@ -217,7 +237,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     const input = $(field);
     choices[field] = input.type === 'checkbox' ? input.checked : input.value;
     /* Empty is auto: the padding follows the part's size. */
-    if (field === 'padding') choices.padding = input.value === '' ? null : Math.round(Math.max(0, Math.min(256, Number(input.value) || 0)));
+    if (field === 'padding') choices.padding = input.value === '' ? null : Math.round(Math.max(0, Math.min(CLOSEUP.maxPadding, Number(input.value) || 0)));
     storeChoices();
     updateFields();
     schedulePreview();
@@ -261,6 +281,34 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     const look = choices.look;
     let savedTo = null;
     actions();
+    if (kind === 'video') {
+      $('status').textContent = 'Rendering video…';
+      const { signal: exporting } = exportController;
+      window.addEventListener('dolly:video-progress', ({ detail }) => {
+        $('status').textContent = detail === 100 ? 'Saving video…' : `Rendering video… ${detail}%`;
+      }, { signal: exporting });
+      try {
+        const { x, y, w, h } = boxOf(job.pick);
+        if (w < 1 || h < 1 || (job.pick instanceof Element && !job.pick.isConnected)) throw new Error('Pick a visible part of the page.');
+        const { width, height, ...opts } = settings();
+        opts.size = choices.size;
+        if (look === 'flat' && choices.background === 'image') {
+          const file = await image;
+          if (!file) throw new Error('Choose a background image.');
+          opts.backgroundPng = await coverPng(file, width, height);
+        }
+        exporting.throwIfAborted();
+        const { path } = await video({ x, y, width: w, height: h }, opts);
+        $('status').textContent = `Saved to ${path}`;
+      } catch (error) {
+        $('status').textContent = error.message || 'Could not export the video.';
+      } finally {
+        exportController.abort();
+        exportController = null;
+        actions();
+      }
+      return;
+    }
     $('status').textContent = 'Rendering full size…';
     const output = renderSnapshot(1, job);
     output.catch(() => {});
@@ -307,6 +355,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
   on($('parent'), 'click', () => move('ArrowUp'));
   on($('child'), 'click', () => move('ArrowDown'));
   on($('save'), 'click', () => deliver('save'));
+  on($('video'), 'click', () => deliver('video'));
   on($('copy'), 'click', () => deliver('copy'));
   on($('editor'), 'keydown', (event) => {
     if (event.key.startsWith('Arrow') && !event.target.matches('select, input')) {

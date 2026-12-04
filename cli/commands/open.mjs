@@ -6,13 +6,13 @@ export const details = `Sign in yourself, then use the picker in the same window
 the site's Chrome profile so you can pick up the session next time.
 Close the window or press Ctrl-C when you are done.
 
-Saves PNGs in out/closeups/ in a workspace, or Downloads outside one.`;
+Saves PNGs and MP4s in out/closeups/ in a workspace, or Downloads outside one.`;
 export const flags = [
   ['--fresh', 'open an empty profile for this run and remove it on close'],
   ['--forget', 'remove this host’s saved Chrome profile, including its session cookies, and exit'],
   ['--viewport WxH', 'size the page in CSS pixels, like 1200x800'],
   ['--dark', 'open the page in dark mode'],
-  ['--to DIR', 'save PNGs in this folder'],
+  ['--to DIR', 'save close-ups in this folder'],
 ];
 export const examples = ['dolly open https://example.com', 'dolly open https://example.com --forget'];
 
@@ -53,7 +53,7 @@ export default async function open({ args: [url, extra], flags, ui }) {
       onNote: (note) => ui.line(note),
     });
     if (!abort.signal.aborted) {
-      ui.line('Sign in in the Chrome window, then use Take close-up to pick an area.');
+      ui.line('Sign in in the Chrome window, then open Dolly and pick a part to save.');
       ui.line(`Chrome keeps session cookies and other browsing data in ${session.profile}`);
       if (flags.fresh) ui.line('This empty profile is removed when the window closes.');
       const site = new URL(url);
@@ -62,7 +62,7 @@ export default async function open({ args: [url, extra], flags, ui }) {
     }
     await session.closed;
     if (session.saved.length) ui.summary([['saved', session.saved]]);
-    else ui.line('Saved 0 PNGs.');
+    else ui.line('Saved 0 files.');
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);

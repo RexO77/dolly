@@ -18,14 +18,18 @@
  * pixels, `size` {w, h}, that can hand over any rect of itself at a given
  * density, up to `maxDensity` device pixels per CSS pixel.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
+import { dirname, extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { launchHeadless } from './browser.mjs';
-import { ffmpeg, probe } from './ffmpeg.mjs';
+import { encoder, ffmpeg, frameCount, probe, requireTools } from './ffmpeg.mjs';
 import { BACKDROPS } from './camera/grammar.mjs';
-import { CLOSEUP, clampRect, colourBackground, densityFor, filmCrop, filmView, planFilm, planFlat, renderFilmStill, renderFlat } from './closeup-frame.mjs';
+import { CLOSEUP, clampRect, closeupTiming, colourBackground, densityFor, filmCrop, filmView, flatPushScale, moveProgress, planFilm, planFlat, planFlatPush, renderFilmStill, renderFlat } from './closeup-frame.mjs';
+import { visibleCrop } from './film/crop.mjs';
+import { FILM } from './film/grammar.mjs';
+import { shutterOffsets } from './film/shots.mjs';
+import { WorkerPool } from './render.mjs';
 
 export { CLOSEUP, edgeColour, planFilm, planFlat } from './closeup-frame.mjs';
 
@@ -45,6 +49,11 @@ export function parseSize(size = 'landscape') {
  * frame. Returns what compose() takes.
  */
 export function parseBackground(background = CLOSEUP.background, width, height) {
+  if (Buffer.isBuffer(background)) {
+    const size = pngSize(background);
+    if (size.w !== width || size.h !== height) throw new Error('the background PNG must match the close-up size');
+    return { image: decode(background, width, height) };
+  }
   if (typeof background === 'object') return background;
   const colours = colourBackground(background);
   if (colours) return colours;
@@ -83,6 +92,12 @@ function decode(input, width, height) {
 
 /** A PNG's width and height, from its header. */
 const pngSize = (buffer) => ({ w: buffer.readUInt32BE(16), h: buffer.readUInt32BE(20) });
+
+/** Turn a Chrome capture into the source's packed RGB rect. */
+export function capturedPixels(png, rect, density) {
+  const { w, h } = pngSize(png);
+  return { data: decode(png, w, h), w, h, density, x: Math.round(rect.x * density), y: Math.round(rect.y * density) };
+}
 
 /** A packed RGB crop. */
 function cropRgb(src, W, { x, y, w, h }) {
@@ -151,9 +166,7 @@ export async function pageSource({ url, viewport = { width: 1440, height: 900 },
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         const scroll = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip: { x: rect.x + scroll.x, y: rect.y + scroll.y, width: rect.w, height: rect.h, scale: 1 } });
-        const png = Buffer.from(data, 'base64');
-        const { w, h } = pngSize(png);
-        return { data: decode(png, w, h), w, h, density, x: Math.round(rect.x * density), y: Math.round(rect.y * density) };
+        return capturedPixels(Buffer.from(data, 'base64'), rect, density);
       },
       close: () => browser.close(),
     };
@@ -202,27 +215,124 @@ async function film(source, subject, opts) {
   return { frame, density, scale: Math.min(plan.scale, density), want: plan.want };
 }
 
+function closeupSettings({ source, subject, look = 'flat', size, width, height, ...opts }) {
+  if (!['flat', 'film'].includes(look)) throw new Error(`a look is flat or film, not "${look}"`);
+  [width, height] = width && height ? [width, height] : parseSize(size);
+  const whole = { x: 0, y: 0, w: source.size.w, h: source.size.h };
+  const rect = subject ? clampRect(subject, source.size) : whole;
+  if (rect.w <= 0 || rect.h <= 0) throw new Error('the subject is off the page');
+  return { source, look, rect, opts: { width, height, ...opts, padding: subject ? opts.padding : 0 } };
+}
+
+function densityNotes(source, { density, scale, want }) {
+  const notes = [];
+  /* A page held a little under what was asked is invisible; an image held well under it fills visibly less of the frame. */
+  if (want > scale * (source.kind === 'image' ? 1.02 : 1.15)) {
+    notes.push(source.kind === 'image'
+      ? `the image has ${density}x pixels, so the subject is shown at ${scale.toFixed(1)}x instead of ${want.toFixed(1)}x to stay sharp; a sharper source or a smaller --size fills more`
+      : `held to ${scale.toFixed(1)}x (the most Chrome renders here) instead of ${want.toFixed(1)}x`);
+  }
+  return notes;
+}
+
 /**
  * One close-up. `subject` is a rect in the source's CSS pixels, or the
  * whole source when absent. Returns {frame, width, height, density, notes}:
  * packed RGB, the pixel ratio it was captured at, and anything the reader
  * should know (the subject held smaller because the source ran out of pixels).
  */
-export async function closeup({ source, subject, look = 'flat', size, width, height, ...opts }) {
-  if (!['flat', 'film'].includes(look)) throw new Error(`a look is flat or film, not "${look}"`);
-  [width, height] = width && height ? [width, height] : parseSize(size);
-  const whole = { x: 0, y: 0, w: source.size.w, h: source.size.h };
-  const rect = subject ? clampRect(subject, source.size) : whole;
-  if (rect.w <= 0 || rect.h <= 0) throw new Error('the subject is off the page');
-  const made = await (look === 'film' ? film : flat)(source, rect, { width, height, ...opts, padding: subject ? opts.padding : 0 });
-  const notes = [];
-  /* A page held a little under what was asked is invisible; an image held well under it fills visibly less of the frame. */
-  if (made.want > made.scale * (source.kind === 'image' ? 1.02 : 1.15)) {
-    notes.push(source.kind === 'image'
-      ? `the image has ${made.density}x pixels, so the subject is shown at ${made.scale.toFixed(1)}x instead of ${made.want.toFixed(1)}x to stay sharp; a sharper source or a smaller --size fills more`
-      : `held to ${made.scale.toFixed(1)}x (the most Chrome renders here) instead of ${made.want.toFixed(1)}x`);
+export async function closeup(settings) {
+  const { source, look, rect, opts } = closeupSettings(settings);
+  const made = await (look === 'film' ? film : flat)(source, rect, opts);
+  return { frame: made.frame, width: opts.width, height: opts.height, density: made.density, notes: densityNotes(source, made) };
+}
+
+async function flatVideo(source, rect, opts, timing) {
+  const plan = planFlat(rect, source.size, { ...opts, maxDensity: source.maxDensity });
+  const cap = densityFor(source.maxDensity, source, plan.region);
+  const push = planFlatPush(plan, cap);
+  const img = await source.grab(plan.region, densityFor(push.peak, source, plan.region));
+  const move = planFlatPush(plan, img.density);
+  const { width, height, background } = opts;
+  return {
+    worker: { img, plan, opts: { ...opts, background: parseBackground(background, width, height) } },
+    task: (i) => ({ scale: flatPushScale(move, i, timing) }),
+    scale: move.peak,
+    want: plan.want,
+  };
+}
+
+async function filmVideo(source, rect, opts, timing) {
+  const { width, height } = opts;
+  const maxDensity = densityFor(source.maxDensity, source, source.size);
+  const plan = planFilm(rect, source.size, { ...opts, maxDensity, length: timing.seconds });
+  const density = densityFor(plan.scale, source, source.size);
+  const offsets = shutterOffsets(FILM);
+  const viewsAt = (i) => offsets.map((offset) => {
+    const t = moveProgress(i + offset, timing) * plan.shot.length;
+    return filmView(plan.shot, width, height, opts.depth ?? CLOSEUP.video.depth, t);
+  });
+  function* views() {
+    for (let i = 0; i < timing.frames; i += 1) yield* viewsAt(i);
   }
-  return { frame: made.frame, width, height, density: made.density, notes };
+  const take = { viewport: { ...plan.take.viewport, dpr: density } };
+  const crop = visibleCrop(views(), take, width, height);
+  const img = await source.grab({ x: crop.x / density, y: crop.y / density, w: crop.w / density, h: crop.h / density }, density);
+  const plane = { dpr: img.density, w: source.size.w, h: source.size.h, ox: img.x, oy: img.y };
+  return { worker: { img, plane, opts: { width, height } }, task: (i) => ({ views: viewsAt(i) }), scale: plan.scale, want: plan.want };
+}
+
+/** Render a close-up from one capture. `out` is the MP4; its first frame is saved beside it as PNG. */
+export async function closeupVideo({ out, seconds, fps, loop, onProgress, ...settings }) {
+  if (!out || extname(out).toLowerCase() !== '.mp4') throw new Error('name an MP4 output for the close-up video');
+  const poster = out.slice(0, -4) + '.png';
+  const { source, look, rect, opts } = closeupSettings(settings);
+  const { width, height } = opts;
+  if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0 && n % 2 === 0)) {
+    throw new Error('a close-up video needs even width and height for H.264');
+  }
+  const timing = closeupTiming(look, { seconds, fps, loop });
+  requireTools('ffmpeg', 'ffprobe');
+  const made = await (look === 'film' ? filmVideo : flatVideo)(source, rect, opts, timing);
+  const { img } = made.worker;
+  const pixels = new Uint8Array(new SharedArrayBuffer(img.data.byteLength));
+  pixels.set(img.data);
+  img.data = pixels;
+
+  mkdirSync(dirname(out), { recursive: true });
+  const temp = mkdtempSync(join(dirname(out), '.dolly-'));
+  const videoFile = join(temp, 'video.mp4');
+  const posterFile = join(temp, 'poster.png');
+  const workers = Math.max(1, Math.min(timing.frames, availableParallelism() - 1, CLOSEUP.video.workers));
+  let pool;
+  try {
+    pool = new WorkerPool(workers, new URL('./closeup-worker.mjs', import.meta.url), made.worker);
+    const grain = look === 'film' && FILM.grain;
+    const enc = await encoder(videoFile, { width, height, fps: timing.fps, crf: CLOSEUP.video.crf, preset: CLOSEUP.video.preset, filter: grain ? `noise=c0s=${grain}:c0f=t` : undefined });
+    try {
+      for (let i = 0; i < timing.frames; i += workers) {
+        const batch = Array.from({ length: Math.min(workers, timing.frames - i) }, (_, j) => pool.run(i + j, made.task(i + j)));
+        const frames = await Promise.all(batch);
+        if (i === 0) writePng(frames[0], width, height, posterFile);
+        for (const [j, frame] of frames.entries()) {
+          await enc.write(frame);
+          onProgress?.(i + j + 1, timing.frames);
+        }
+      }
+    } catch (error) {
+      await enc.close().catch(() => undefined);
+      throw error;
+    }
+    await enc.close();
+    if (frameCount(videoFile) !== timing.frames) throw new Error(`the close-up video did not encode all ${timing.frames} frames`);
+    renameSync(posterFile, poster);
+    renameSync(videoFile, out);
+  } finally {
+    await pool?.close();
+    rmSync(temp, { recursive: true, force: true });
+  }
+  const density = img.density;
+  return { path: out, poster, width, height, fps: timing.fps, frames: timing.frames, duration: timing.seconds, density, notes: densityNotes(source, { ...made, density }) };
 }
 
 /** Packed RGB to a PNG file. */
