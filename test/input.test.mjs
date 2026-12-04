@@ -104,6 +104,20 @@ test('a sweep hovers everything on the way, for a drag', async () => {
   assert.ok(hovered.includes('progress') && hovered.includes('review'));
 });
 
+test('a sweep still crosses everything on a slow machine, where each move takes long', async () => {
+  const { page, h } = recording(MENU);
+  const move = page.mouse.move.bind(page.mouse);
+  page.mouse.move = async (x, y) => {
+    await new Promise((done) => setTimeout(done, 25));
+    return move(x, y);
+  };
+  await h.move(150, 114);
+  await h.path({ x: 160, y: 210 }, 60, { sweep: true });
+  const hovered = page.events.filter(([kind]) => kind === 'move').map(([, x, y]) => page.under(x, y).name);
+  assert.ok(hovered.includes('progress') && hovered.includes('review'), `hovered ${[...new Set(hovered)]}`);
+  assert.deepEqual(page.events.filter(([kind]) => kind === 'move').at(-1).slice(1), [160, 210]);
+});
+
 test('a slow take\'s page clock keeps to wall time over slow, however long each advance takes', async () => {
   let wall = 0;
   const lag = seeded(7);

@@ -103,6 +103,8 @@ export function helpers(page, { width, height }, take = { beats: {}, boxes: {}, 
    * it lights nothing but what it leaves and what it lands on, and skips
    * the rest in one move. `sweep` sends every move, for a drag.
    */
+  /* A sweep's moves are at most this many glide points (about 2px each) apart. */
+  const SWEEP_STRIDE = 4;
   const path = async (to, ms, { ctrl, curve = ease.cubic, sweep = false } = {}) => {
     const from = { ...mouse };
     const through = ctrl ?? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
@@ -122,8 +124,12 @@ export function helpers(page, { width, height }, take = { beats: {}, boxes: {}, 
       const u = Math.min(1, elapsed(began) / Math.max(ms, 1));
       const e = curve(u);
       if (sweep) {
-        const p = at(e);
-        await page.mouse.move(p.x, p.y);
+        /* Every point since the last move, about 8px apart: on a slow machine a step can take long enough to jump past something a drag must cross. */
+        const i = Math.max(0, Math.min(n, Math.round(e * n)));
+        for (let k = Math.min(i, sent + SWEEP_STRIDE); k <= i && i !== sent; k = k === i ? i + 1 : Math.min(i, k + SWEEP_STRIDE)) {
+          await page.mouse.move(points[k].x, points[k].y);
+          sent = k;
+        }
       } else {
         const i = Math.max(0, Math.min(n, Math.round(e * n)));
         if (i !== sent && open[i]) {
