@@ -75,6 +75,13 @@ export const PAGES = [
     source: [{ file: 'docs/film.md' }],
     visuals: { _lead: 'film', 'the-shots': 'shots' },
   },
+  {
+    slug: 'closeup',
+    nav: 'Close-ups',
+    group: 'Guides',
+    description: 'One sharp still of a part of a UI, ready to post: a live page rendered again at up to 8x, or any screenshot, framed flat on a background or as a launch film\'s hero shot.',
+    source: [{ file: 'docs/closeup.md' }],
+  },
   { slug: 'workspaces', nav: 'Workspaces', group: 'Guides', source: [{ file: 'docs/workspaces.md' }] },
   { slug: 'workflow', nav: 'Workflow', group: 'Guides', source: [{ file: 'docs/workflow.md' }], visuals: { _top: 'pipeline' } },
   { slug: 'agents', nav: 'Agents', group: 'Guides', source: [{ file: 'docs/agents.md' }], visuals: { 'what-the-agent-does$': 'agent' } },

@@ -62,6 +62,11 @@ Every legacy scenario into `~/Programming/dolly-clips/projects/*/scenarios/`, in
 - A site whose hero is a live clip you direct by dragging; install per package manager; prompts for agents. Built in `site/` from `examples/demo` (Wrenly, a fictional tracker), Night like the Studio; hosted on Cloudflare Workers at dolly.nischal.fyi.
 - Checks: [x] the site is live at dolly.nischal.fyi; [ ] the launch video is shot.
 
+### 6. Close-ups
+Added 2026-12-04: sharp stills of a part of a UI, to post. `dolly closeup` renders a live page again at the pixel ratio the close-up needs (Chrome raises it on the open page, up to 8x), or takes any image (a native app's screenshot has what it has, and is never magnified past it), and frames it flat on a background or as a launch film's hero shot. 4K landscape by default.
+- Next: a picker on the page, clicked or dragged like a review tool, whose picks are saved so an agent can re-shoot them; short video loops of a close-up; Electron apps opened as pages.
+- Checks: [x] a part of a live page fills a 4K frame with text drawn at that size, not stretched; [x] an image is never magnified past its own pixels, and the command says when that holds the part smaller; [ ] a person picks a part by clicking it on the page.
+
 ### Later
 - Moment-anchored cameras (`{at: "click-1"}`), a jank and layout-shift gate on record, posters from `settle`.
 - A mobile delivery preset and `<source media>` pairing for homepage autoplay.
