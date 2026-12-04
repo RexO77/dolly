@@ -1,4 +1,7 @@
-import { CLOSEUP } from '../../../engine/closeup-frame.mjs';
+import { CLOSEUP, colourBackground } from '../../../engine/closeup-frame.mjs';
+import { agentMarkdown, maxPickName, picksDocument, validatePick } from '../../../engine/picks.mjs';
+import { pickElements, selectorFor } from '../../../engine/pick-selector.mjs';
+import { embedBackground, pickStore } from './picks.js';
 import { boxOf, createPicker, related, viewport } from './picker.js';
 import { createRenderer } from './render.js';
 import { view } from './view.js';
@@ -9,6 +12,23 @@ const defaults = {
   padding: null, window: false, from: '#2a2733', to: '#0f0e12',
 };
 const mounts = new WeakMap();
+const replayKey = key + '.replay';
+const pickViewport = () => ({ width: innerWidth, height: innerHeight });
+const colorScheme = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+function draftPick(target, box) {
+  const selector = target instanceof Element ? selectorFor(target) : undefined;
+  const label = target instanceof Element
+    ? target.getAttribute('aria-label') || target.getAttribute('data-testid') || target.id
+      || (selector?.startsWith('role=') ? JSON.parse(selector.slice(5))[1] : target.localName)
+    : 'Area';
+  return {
+    name: label.trim().replace(/\s+/g, ' ').slice(0, maxPickName) || 'Close-up',
+    url: location.href, viewport: pickViewport(), colorScheme: colorScheme(),
+    scroll: { x: scrollX, y: scrollY },
+    ...(target instanceof Element ? { selector } : { area: box }),
+  };
+}
 
 function loadChoices() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(key)) }; }
@@ -65,6 +85,10 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
   const choices = loadChoices();
   let image = storedImage();
   let pick;
+  let draft;
+  let kept = [];
+  let busy = false;
+  const store = pickStore();
   let lastFocus;
   let mode = 'closed';
   let previewController;
@@ -83,6 +107,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     $('empty').hidden = next !== 'empty';
     $('picking').hidden = next !== 'picking';
     $('editor').hidden = next !== 'editor';
+    $('kept').hidden = next === 'picking';
     if (!focus) return;
     if (next === 'picking') picker.start(pick instanceof Element ? pick : lastFocus);
     else $({ closed: 'toggle', empty: 'start', editor: 'repick' }[next]).focus({ preventScroll: true });
@@ -119,6 +144,8 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     const box = boxOf(target);
     if (box.w < 1 || box.h < 1) return;
     pick = target;
+    draft = draftPick(target, box);
+    pickStatus(target instanceof Element && !draft.selector ? 'This element has no unique selector. Drag an area to keep this view.' : '');
     renderer.clear();
     describe();
     show('editor', focus);
@@ -250,8 +277,8 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     reader.readAsDataURL(blob);
   }
 
-  async function deliver(kind) {
-    if (!ready || exportController) return;
+  async function deliver(kind, filename, replay = false) {
+    if ((!ready && !replay) || exportController) return;
     if (kind === 'copy' && (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')) {
       $('status').textContent = 'Image copy needs clipboard access. Save the PNG instead.';
       return;
@@ -272,7 +299,7 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
       } else {
         const { blob } = await output;
-        savedTo = await save(blob, `dolly-${look}.png`);
+        savedTo = await save(blob, filename ?? `dolly-${look}.png`);
       }
       $('status').textContent = kind === 'copy' ? 'Copied PNG.' : savedTo ? `Saved to ${savedTo}` : 'PNG saved.';
     } catch (error) {
@@ -283,6 +310,164 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
       exportController = null;
       actions();
     }
+  }
+
+  function pickStatus(message, error = false) {
+    $('pick-status').textContent = message;
+    $('pick-status').toggleAttribute('data-error', error);
+    $('pick-text').hidden = true;
+  }
+
+  async function pickJob(run, clear = true) {
+    if (busy) return;
+    busy = true;
+    if (clear) pickStatus('');
+    try {
+      await run();
+    } catch (error) {
+      pickStatus(error.message || 'Could not use this pick.', true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const selectedPick = () => kept.find(({ id }) => id === $('kept-list').value);
+
+  function showKept(doc, id = $('kept-list').value) {
+    kept = doc.picks;
+    $('kept-list').replaceChildren(...kept.map((item) => new Option(item.name, item.id)));
+    if (kept.some((item) => item.id === id)) $('kept-list').value = id;
+    $('pick-name').value = selectedPick()?.name ?? '';
+    $('kept-empty').hidden = kept.length > 0;
+    $('kept-controls').hidden = !kept.length;
+  }
+
+  async function currentPick() {
+    if (!draft) throw new Error('Pick a part of the page first.');
+    if (pick instanceof Element) {
+      const hits = draft.selector ? pickElements({ selector: draft.selector }) : [];
+      if (hits.length !== 1 || hits[0] !== pick) throw new Error('This element has no unique selector. Drag an area to keep this view.');
+    }
+    const opts = settings();
+    const sourceImage = image;
+    const item = {
+      ...draft,
+      id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(''),
+      choices: { look: opts.look, background: opts.background, padding: opts.padding, window: opts.window, size: choices.size },
+    };
+    if (choices.background === 'image') {
+      item.choices.background = 'image';
+      item.choices.image = await embedBackground(sourceImage);
+    }
+    return validatePick(item);
+  }
+
+  async function copyPick(item, forAgent) {
+    const text = forAgent ? agentMarkdown(item) : JSON.stringify(picksDocument([item]), null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      pickStatus(forAgent ? 'Copied for your agent.' : 'Copied pick JSON.');
+    } catch {
+      pickStatus('Clipboard access is unavailable. Copy the text below.');
+      $('pick-text').value = text;
+      $('pick-text').hidden = false;
+      $('pick-text').focus();
+      $('pick-text').select();
+    }
+  }
+
+  async function reshoot(item) {
+    if (exportController) throw new Error('Wait for the current PNG to finish.');
+    const { width, height } = pickViewport();
+    if (item.viewport.width !== width || item.viewport.height !== height || item.colorScheme !== colorScheme()) {
+      throw new Error(`Use a ${item.viewport.width} × ${item.viewport.height} viewport in ${item.colorScheme} mode, or use Copy for agent.`);
+    }
+    if (location.href !== item.url) {
+      if (new URL(item.url).origin !== location.origin) throw new Error('Open the saved page first, or use Copy for agent.');
+      sessionStorage.setItem(replayKey, JSON.stringify({ id: item.id, url: item.url }));
+      if (new URL(item.url).hash !== location.hash && item.url.split('#')[0] === location.href.split('#')[0]) {
+        location.replace(item.url);
+        location.reload();
+      } else location.assign(item.url);
+      return;
+    }
+    window.scrollTo({ left: item.scroll.x, top: item.scroll.y, behavior: 'instant' });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    let target;
+    if (item.selector) {
+      const hits = pickElements({ selector: item.selector });
+      if (hits.length !== 1) throw new Error(`${item.name}: selector "${item.selector}" matched ${hits.length} elements.`);
+      [target] = hits;
+    } else {
+      target = { x: item.area.x, y: item.area.y, width: item.area.w, height: item.area.h };
+    }
+    const box = boxOf(target);
+    if (box.w < 1 || box.h < 1) throw new Error(`${item.name} is off the page.`);
+    const { background, image: png, look, padding, size, window: frame } = item.choices;
+    Object.assign(choices, { look, padding, size, window: frame });
+    if (background.includes('#')) {
+      const hex = (rgb) => '#' + rgb.map((n) => n.toString(16).padStart(2, '0')).join('');
+      const { from, to } = colourBackground(background);
+      Object.assign(choices, { background: background.includes(',') ? 'gradient' : 'colour', from: hex(from), to: hex(to) });
+    } else choices.background = background;
+    if (png) {
+      image = fetch(`data:image/png;base64,${png}`).then((response) => response.blob());
+      $('image-name').textContent = 'Kept background image';
+      await image;
+    }
+    updateFields();
+    select(target);
+    const name = item.name.replace(/[^\p{L}\p{N} -]+/gu, '').trim() || 'closeup';
+    await deliver('save', `${name}.png`, true);
+  }
+
+  on($('kept'), 'toggle', () => {
+    if ($('kept').open && !busy) pickJob(async () => showKept(await store()), false);
+  });
+  on($('kept-list'), 'change', () => { $('pick-name').value = selectedPick().name; });
+  on($('keep'), 'click', () => pickJob(async () => {
+    const item = await currentPick();
+    showKept(await store({ action: 'keep', pick: item }), item.id);
+    $('kept').open = true;
+    pickStatus(`Kept "${item.name}".`);
+  }));
+  on($('rename'), 'submit', (event) => {
+    event.preventDefault();
+    void pickJob(async () => {
+      const name = $('pick-name').value.trim();
+      showKept(await store({ action: 'rename', id: selectedPick().id, name }));
+      pickStatus(`Renamed to "${name}".`);
+      $('pick-name').focus({ preventScroll: true });
+    });
+  });
+  on($('delete-pick'), 'click', () => pickJob(async () => {
+    const { id, name } = selectedPick();
+    showKept(await store({ action: 'delete', id }));
+    pickStatus(`Deleted "${name}".`);
+    $('kept-summary').focus({ preventScroll: true });
+  }));
+  for (const [id, forAgent] of [['copy-pick', false], ['copy-agent', true], ['copy-kept', false], ['copy-kept-agent', true]]) {
+    on($(id), 'click', () => pickJob(async () => copyPick(id.startsWith('copy-kept') ? selectedPick() : await currentPick(), forAgent)));
+  }
+  on($('reshoot'), 'click', () => pickJob(() => reshoot(selectedPick())));
+
+  function resumePick() {
+    let pending;
+    try {
+      pending = JSON.parse(sessionStorage.getItem(replayKey));
+      if (pending?.url !== location.href) return;
+      sessionStorage.removeItem(replayKey);
+    } catch { return; }
+    const run = () => pickJob(async () => {
+      show('empty');
+      showKept(await store(), pending.id);
+      $('kept').open = true;
+      const item = kept.find(({ id }) => id === pending.id);
+      if (!item) throw new Error('The kept pick is missing.');
+      await reshoot(item);
+    });
+    if (document.readyState === 'complete') void run();
+    else window.addEventListener('load', run, { once: true, signal });
   }
 
   for (const field of Object.keys(defaults)) on($(field), 'change', () => change(field));
@@ -345,5 +530,6 @@ export function mount({ shortcut = { code: 'KeyD', altKey: true }, proxy } = {})
     mounts.delete(document);
   };
   mounts.set(document, unmount);
+  resumePick();
   return unmount;
 }

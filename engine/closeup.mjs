@@ -24,6 +24,7 @@ import { extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { launchHeadless } from './browser.mjs';
 import { ffmpeg, probe } from './ffmpeg.mjs';
+import { pickElements } from './pick-selector.mjs';
 import { BACKDROPS } from './camera/grammar.mjs';
 import { CLOSEUP, clampRect, colourBackground, densityFor, filmCrop, filmView, planFilm, planFlat, renderFilmStill, renderFlat } from './closeup-frame.mjs';
 
@@ -45,11 +46,13 @@ export function parseSize(size = 'landscape') {
  * frame. Returns what compose() takes.
  */
 export function parseBackground(background = CLOSEUP.background, width, height) {
-  if (typeof background === 'object') return background;
-  const colours = colourBackground(background);
+  if (typeof background === 'object' && !Buffer.isBuffer(background)) return background;
+  const colours = typeof background === 'string' ? colourBackground(background) : null;
   if (colours) return colours;
-  if (/\.(png|jpe?g|webp|heic|tiff?)$/i.test(background)) {
-    const image = ffmpeg(['-i', background, '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+  const embedded = Buffer.isBuffer(background);
+  if (embedded || /\.(png|jpe?g|webp|heic|tiff?)$/i.test(background)) {
+    const input = embedded ? ['-f', 'png_pipe', '-i', '-'] : ['-i', background];
+    const image = ffmpeg([...input, '-vf', `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], embedded ? { input: background } : {});
     return { from: [0, 0, 0], to: [0, 0, 0], vignette: 0, image: new Uint8Array(image.buffer, image.byteOffset, image.length) };
   }
   throw new Error(`a background is ${Object.keys(BACKDROPS).join(', ')}, a colour like #1d1b22, two like #2a2733,#0f0e12, or an image file, not "${background}"`);
@@ -123,7 +126,7 @@ export function imageSource(path, { density } = {}) {
  * rect it needs, so the page keeps its state and memory stays bounded.
  *   url, viewport {width, height}, colorScheme, wait (ms after load), css
  */
-export async function pageSource({ url, viewport = { width: 1440, height: 900 }, colorScheme = 'light', wait = 800, css } = {}) {
+export async function pageSource({ url, viewport = { width: 1440, height: 900 }, colorScheme = 'light', wait = 800, css, scroll } = {}) {
   const browser = await launchHeadless();
   try {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme });
@@ -132,11 +135,22 @@ export async function pageSource({ url, viewport = { width: 1440, height: 900 },
     if (css) await page.addStyleTag({ content: css });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(wait);
+    if (scroll) {
+      await page.evaluate(async ({ x, y }) => {
+        document.querySelectorAll('[data-dolly-kit]').forEach((toolbar) => toolbar.remove());
+        window.scrollTo({ left: x, top: y, behavior: 'instant' });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }, scroll);
+    }
+    const size = scroll ? await page.evaluate(() => ({
+      w: document.documentElement.clientWidth,
+      h: document.documentElement.clientHeight,
+    })) : { w: viewport.width, h: viewport.height };
     const cdp = await context.newCDPSession(page);
     return {
       kind: 'page',
       page,
-      size: { w: viewport.width, h: viewport.height },
+      size,
       maxDensity: CLOSEUP.maxDensity,
       /** The subject's box in CSS pixels of the viewport, scrolled into view first. */
       async measure(selector) {
@@ -145,6 +159,22 @@ export async function pageSource({ url, viewport = { width: 1440, height: 900 },
         await el.scrollIntoViewIfNeeded();
         const r = await el.evaluate((node) => node.getBoundingClientRect().toJSON());
         return { x: r.x, y: r.y, w: r.width, h: r.height };
+      },
+      async measurePick(selector) {
+        let nodes;
+        try {
+          nodes = await page.evaluateHandle(pickElements, { selector });
+          const { count, rect } = await nodes.evaluate((hits) => ({
+            count: hits.length,
+            rect: hits.length === 1 ? hits[0].getBoundingClientRect().toJSON() : null,
+          }));
+          if (count !== 1) throw new Error(`matched ${count} elements`);
+          return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+        } catch (error) {
+          throw new Error(`selector "${selector}": ${error.message}`, { cause: error });
+        } finally {
+          await nodes?.dispose();
+        }
       },
       async grab(rect, density) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: density, mobile: false });

@@ -32,6 +32,20 @@ Both `mount` and `<Dolly />` accept `shortcut` (for example `{ code: 'KeyD', shi
 
 To try the toolbar in Wrenly, run `npm run build:kit` and `node examples/demo/app/serve.mjs`, then open `http://localhost:5190/?dolly`.
 
+## Keep a pick
+
+Click **Keep** to save the page, viewport, colour scheme, scroll position, and framing choices. The subject is either an element selector or the rectangle you dragged. Open **Kept picks** to rename, delete, or re-shoot a pick. Toolbar replay uses the saved page, viewport, and colour scheme. Keep the same viewport and colour scheme to replay there, or use the CLI to set them for you.
+
+Dolly tries a unique test ID, ID, accessible label, or role and name before it tries a short path through the page. If there is no unique selector, drag an area instead. A selector follows its element if the page changes. An area uses the same viewport coordinates.
+
+| Where you picked | Where Dolly keeps it |
+| --- | --- |
+| Vite dev server with the Dolly plugin | `dolly.picks.json` at the Vite project root, ready to commit if you want |
+| `dolly open` | `out/closeups/picks.json` in a workspace, or `picks.json` beside the PNGs |
+| Plain mount or React without the plugin | The current site's browser storage |
+
+**Copy pick** copies a versioned JSON file with a single pick. **Copy for agent** gives the agent the subject, page, and replay command. When a pick has a custom background image, send the Copy pick JSON with it. The image is embedded in the file.
+
 ## Command line
 
 For agents and scripts, use `dolly closeup` to make a still from a live page, an image, or the screen.
@@ -42,6 +56,15 @@ dolly closeup wrenly ".topbar-actions" --look film --dark
 dolly closeup shot.png --area 40,120,600,320 --background paper
 dolly closeup --screen --background "#2a2733,#0f0e12"
 ```
+
+### Re-shoot kept picks
+
+```bash
+dolly closeup --picks dolly.picks.json
+dolly closeup --picks dolly.picks.json "Issue filters" --to ./shots
+```
+
+Leave out the name to re-shoot the whole file, or pass the exact name to re-shoot matching picks. Dolly writes one PNG per pick, reports identical images, and names any selector that cannot be matched uniquely. Use `--to` to choose the output directory. The CLI opens a fresh Chrome context. For a signed-in page, re-shoot in the same `dolly open` session. Page state managed by the app, such as open menus or scroll positions inside panels, is set by the page when it loads.
 
 ## Why it stays sharp
 

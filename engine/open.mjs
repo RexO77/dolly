@@ -6,6 +6,8 @@ import { basename, dirname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fitWindow, launchPersistentChrome } from './browser.mjs';
 import { CLOSEUP, slug } from './closeup.mjs';
+import { readPicks, updatePicks } from './picks-file.mjs';
+import { picksDocument } from './picks.mjs';
 import { readJson } from './files.mjs';
 import { expand, findRoot, loadWorkspace } from './workspace.mjs';
 
@@ -195,6 +197,7 @@ function outputDir({ to, workspace, out }) {
 export async function openSite({ url, fresh = false, viewport, dark = false, to, workspace, out, onSave, onNote, signal } = {}) {
   const site = siteUrl(url);
   const dir = outputDir({ to, workspace, out });
+  const picksFile = join(dir, 'picks.json');
   let profile = openProfilePath(site);
   const unlock = await lockProfile(profile, site.hostname);
   let context;
@@ -269,6 +272,16 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
           captures.set(page, pending);
           return pending;
         }
+        case 'picks':
+        case 'keep': {
+          if (closing) throw new Error('the Dolly window is closing');
+          if (source.frame !== source.page.mainFrame()) throw new Error('Use picks from the main page.');
+          const { origin } = siteUrl(source.frame.url());
+          if (operation === 'picks') return picksDocument(readPicks(picksFile).picks.filter((pick) => new URL(pick.url).origin === origin));
+          const pending = updatePicks(picksFile, args[0], origin);
+          saves.add(pending);
+          return pending.finally(() => saves.delete(pending));
+        }
         case 'save': {
           if (closing) throw new Error('the Dolly window is closing');
           const pending = saveOpenPng(dir, ...args).then(({ path }) => {
@@ -288,6 +301,9 @@ export async function openSite({ url, fresh = false, viewport, dark = false, to,
         value: Object.freeze({
           capture: (target, options) => window.__dollyOpen('capture', target, options),
           save: (png, name) => window.__dollyOpen('save', png, name),
+          picks: () => window.__dollyOpen('picks'),
+          keep: (pick) => window.__dollyOpen('keep', { action: 'keep', pick }),
+          editPick: (change) => window.__dollyOpen('keep', change),
           info: () => window.__dollyOpen('info'),
         }),
       });

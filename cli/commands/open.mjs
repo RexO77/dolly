@@ -6,13 +6,14 @@ export const details = `Sign in yourself, then use the picker in the same window
 the site's Chrome profile so you can pick up the session next time.
 Close the window or press Ctrl-C when you are done.
 
-Saves PNGs in out/closeups/ in a workspace, or Downloads outside one.`;
+Saves PNGs and keeps picks.json in out/closeups/ in a workspace, or
+Downloads outside one.`;
 export const flags = [
   ['--fresh', 'open an empty profile for this run and remove it on close'],
   ['--forget', 'remove this host’s saved Chrome profile, including its session cookies, and exit'],
   ['--viewport WxH', 'size the page in CSS pixels, like 1200x800'],
   ['--dark', 'open the page in dark mode'],
-  ['--to DIR', 'save PNGs in this folder'],
+  ['--to DIR', 'save PNGs and picks in this folder'],
 ];
 export const examples = ['dolly open https://example.com', 'dolly open https://example.com --forget'];
 
