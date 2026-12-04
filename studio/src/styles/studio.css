@@ -217,7 +217,7 @@ h2 { font-size: var(--text-l); font-weight: 500; line-height: 1.25; letter-spaci
 /* The footage sits inset in its well, the way a demo sits in a page. */
 .preview { position: relative; display: grid; min-height: 0; padding: 20px; overflow: hidden; border-radius: var(--radius-well); background: var(--picture-well, var(--well)); isolation: isolate; }
 .preview-box { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; }
-.preview-loading { color: var(--text-3); }
+.preview-loading { place-items: center; color: var(--text-3); font-size: var(--text-s); }
 .preview-media { position: relative; display: block; border-radius: 4px; outline: 1px solid var(--image-edge); outline-offset: -1px; }
 .preview-screen { position: absolute; inset: 0; border-radius: 0; outline: none; }
 .preview { --picture-well: var(--stage-ink); }
@@ -287,7 +287,7 @@ h2 { font-size: var(--text-l); font-weight: 500; line-height: 1.25; letter-spaci
 
 /* The shot list is a well of tiles, beside the picture's well. */
 .list { overflow: auto; margin: 0 12px 12px 0; padding: 12px 8px 40px; display: grid; align-content: start; gap: 10px; border-radius: var(--radius-well); background: var(--well); }
-.washes { display: grid; gap: 10px; }
+.panel-section, .frame-section { display: grid; gap: 10px; }
 .list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 2px 4px 0; }
 .list-head h2 { font-size: var(--text-m); font-weight: 560; }
 .list-sub { margin-top: 2px; color: var(--text-3); font-size: var(--text-s); max-width: 36ch; text-wrap: pretty; font-variant-numeric: tabular-nums; }
@@ -321,66 +321,39 @@ h2 { font-size: var(--text-l); font-weight: 500; line-height: 1.25; letter-spaci
 .shots-empty { display: grid; gap: 6px; padding: 14px 14px 16px; border-radius: var(--radius-tile); background: var(--tile); }
 .shots-empty strong { font-weight: 560; }
 .shots-empty p { color: var(--text-2); font-size: var(--text-s); text-wrap: pretty; }
-.wash-swatch { width: 76px; aspect-ratio: 16 / 10; border-radius: 5px; background: linear-gradient(var(--wash), var(--wash)) center / 44% 46% no-repeat, color-mix(in oklch, var(--wash) 50%, var(--well)); box-shadow: inset 0 0 0 1px var(--line); }
 .section-head { padding-top: 16px; }
+.section-head .switch { margin-top: 2px; }
+.strays { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; padding: 0 4px; color: var(--text-3); font-size: var(--text-s); }
+.strays .link { height: 24px; font-size: var(--text-s); }
 
-/* ── Lens barrel ──
- * A physical object, so it keeps its own finish in both themes: black
- * anodised metal, white engraving, a rubber grip, the wash for the index
- * and the lean, amber past the take's sharp limit. */
+/* When: the exact times, quiet, beside where they are really set. */
+.when { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; padding-top: 3px; color: var(--text-3); font-size: var(--text-s); }
+.when-hint { margin-inline-start: 6px; color: var(--text-4); }
+.what { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.what-now { padding-inline-end: 6px; color: var(--text-1); font-size: var(--text-s); }
+.what .btn-quiet { color: var(--text-2); }
+/* A quiet action's text lines up with the labels above it, not its own padding. */
+.shot-actions .btn-danger:first-child { margin-inline-start: -10px; }
 
-.lens { position: relative; display: grid; gap: 4px; }
-.lens-barrel {
-  display: block; cursor: grab; touch-action: none; border-radius: 8px;
-  box-shadow: 0 0 0 1px oklch(0 0 0 / 0.5), 0 1px 0 0.5px oklch(1 0 0 / 0.06), 0 10px 22px -10px oklch(0 0 0 / 0.8);
-}
-.lens-barrel[data-gripped] { cursor: grabbing; }
-.lens-barrel:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.lens-body { fill: #1b1a1f; }
-.lens-collar { fill: #0e0d11; }
-.lens-grip { fill: #121115; }
-.lens-ridge { fill: #3b3a42; }
-.lens-mark { stroke: #ece9e2; stroke-linecap: round; }
-.lens-mark-major { stroke: #f6f4ef; }
-.lens-mark-lean { stroke: var(--wash); }
-.lens-engraving { fill: #ece9e2; font: 500 8.5px var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.lens-mark-soft { stroke: var(--note); fill: var(--note); }
-.lens-lean-dot { fill: var(--wash); }
-.lens-chamfer { fill: #fff; opacity: 0.14; }
-.lens-seam { fill: #000; opacity: 0.7; }
-.lens-index { fill: var(--wash); }
-.lens-readout { font: var(--text-s) var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.lens-state { color: var(--text-3); }
+/* ── Switch ── */
 
-/* ── Span bar ── */
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--text-s); text-align: start; cursor: pointer; }
+.switch-track { position: relative; flex: none; width: 30px; height: 18px; border-radius: 999px; background: var(--fill-active); transition: background-color 180ms ease-out; }
+.switch-knob { position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); box-shadow: var(--shadow-pill); transition: translate 220ms var(--ease-out), background-color 180ms ease-out, scale 150ms ease-out; }
+.switch[aria-checked="true"] { color: var(--text-1); }
+.switch[aria-checked="true"] .switch-track { background: var(--text-1); }
+.switch[aria-checked="true"] .switch-knob { translate: 12px 0; background: var(--page); }
+/* The wash switch lights in the wash: the one place the panel uses colour. */
+.switch-wash[aria-checked="true"] .switch-track { background: var(--wash); }
+.switch-wash[aria-checked="true"] .switch-knob { background: oklch(0.216 0.008 297); }
+.switch:active .switch-knob { scale: 0.9; }
+.switch:focus-visible { outline: none; }
+.switch:focus-visible .switch-track { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .switch:hover:not([aria-checked="true"]) .switch-track { background: color-mix(in oklch, var(--fill-active), var(--text-1) 8%); } }
 
-.span { position: relative; display: grid; width: 100%; max-width: 300px; }
-.span-bar { display: block; width: 100%; max-width: 300px; touch-action: none; overflow: visible; }
-.span-track { stroke: var(--line-2); stroke-width: 2; stroke-linecap: round; }
-.span-beat { fill: var(--text-3); transform-box: fill-box; transform-origin: center; }
-.span-beat.hit { fill: var(--wash); stroke: var(--accent); stroke-width: 1; animation: beat-pop 420ms var(--ease-spring); }
-.span-range { fill: var(--fill-active); stroke: var(--line-2); }
-.span-range.movable { cursor: grab; }
-.span-handle { cursor: ew-resize; }
-.span-hit { fill: transparent; }
-.span-grip { fill: var(--text-1); }
-.span-snap { stroke: var(--text-1); stroke-width: 1; stroke-dasharray: 2 2; }
-/* Said above the bar, in the gap between fields, so it takes no room of its own. */
-.span-note { position: absolute; right: 0; bottom: 100%; font-size: var(--text-xs); color: var(--text-2); opacity: 0; transition: opacity 120ms ease-out; pointer-events: none; }
-.span-note.on { opacity: 1; }
-
-/* ── Curve ── */
-
-.curve-block { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.curve { display: block; border-radius: var(--radius); background: var(--fill); touch-action: none; flex: none; }
-.curve-grid { stroke: var(--line); stroke-width: 1; }
-.curve-frame { fill: none; stroke: var(--line-2); }
-.curve-ref { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 2 3; }
-.curve-arm { stroke: var(--text-4); stroke-width: 1; }
-.curve-path { fill: none; stroke: var(--text-1); stroke-width: 2; stroke-linecap: round; }
-.curve-read .curve-path { stroke: var(--text-2); }
-.curve-handle { fill: var(--tile); stroke: var(--text-1); stroke-width: 1.5; cursor: grab; }
-.curve-handle:focus-visible { outline: none; stroke-width: 3; }
+/* A value read rather than worked: no fill until the pointer finds it. */
+.value-quiet { min-width: 0; height: 22px; padding: 0 4px; background: transparent; color: var(--text-1); }
+@media (hover: hover) and (pointer: fine) { .value-quiet:hover { background: var(--fill); } }
 
 /* ── Sparks: a render finishing throws a few, once ── */
 

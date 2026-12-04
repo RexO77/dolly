@@ -104,7 +104,7 @@ Then it writes `projects/shop/project.json`, a first script to edit, and an empt
 dolly doctor
 ```
 
-Dolly needs Node 22 or newer, ffmpeg (a video tool) built with H.264 support, cwebp (makes WebP images) and Google Chrome. `doctor` checks each one and prints the exact command to fix anything missing, for example `brew install ffmpeg webp` on a Mac. It also says whether each product is running. Dolly uses the Chrome you already have and never downloads a browser.
+Dolly needs Node 22 or newer, ffmpeg (a video tool) built with H.264 support, and Google Chrome. It uses your ffmpeg when it has H.264, and otherwise the one it brings, which also makes the WebP posters. `doctor` checks each one and prints the exact command to fix anything missing, for example `brew install ffmpeg` on a Mac. It also says whether each product is running. Dolly uses the Chrome you already have and never downloads a browser.
 
 ## A scenario: the script for one clip
 
@@ -163,7 +163,7 @@ This is what happens, in order:
 
 You never see the window. That is the point.
 
-The hand is invisible, but it is real. Dolly sends real mouse moves and clicks, so hovers and presses look the way they do for a person. Glides curve gently and land softly, and a still hand drifts by a pixel. `h.hand({ seed })` makes the hand's small random wobbles repeat exactly on every take.
+The hand is invisible, but it is real. Dolly sends real mouse moves and clicks, so hovers and presses look the way they do for a person. Glides curve gently and land softly, and a still hand drifts by a pixel. A glide lights up only what it leaves and what it lands on: with no cursor, a row or menu item flashing on the way reads as a stutter, so the pointer skips over anything else that would hover. `h.hand({ seed })` makes the hand's small random wobbles repeat exactly on every take.
 
 **What gets saved:**
 
@@ -277,12 +277,14 @@ Open a shot and it plays on repeat. Every change you make replays it, so you see
 
 | You want to change | How |
 | --- | --- |
-| when a shot starts and ends | drag the edge between two shots on the film strip. Edges snap to beats, and to the moment a lean should have settled before each beat. Hold Shift to drag freely. Or type the start and length. |
-| what it frames | pick a box the take measured, by name, or **Adjust on the picture** and drag the frame yourself |
-| how far it zooms | turn the zoom ring. It clicks into place at 1.35. |
-| how it moves | Spring (the default), Smooth, or **Shape it** to draw your own curve |
-| the shots themselves | **Lean in at** or **Pull back at** the playhead, or **Remove this move** |
-| the washes | **Add a wash here**, choose its box, and set when it fades in and out |
+| when a shot starts and ends | drag the edge between two shots on the film strip. Edges snap to beats, and to the moment a lean should have settled before each beat. Hold Shift to drag freely. The exact times sit quietly in the shot: drag or click one to type it. |
+| what it frames | pick a box the take measured, by name, or **Frame on the picture** and drag the frame yourself |
+| how close it goes | **Subtle**, **Close** (the grammar's 1.35 lean) or **Tight** |
+| its pace | **Snappy**, the zero-bounce spring (the default), or **Gentle**, which drifts in and settles |
+| the shots themselves | **Lean in here** or **Pull back here** at the playhead, or **Remove this move** |
+| the wash | switch it on for a close shot: it dims the rest while the shot holds, and keeps to the shot when you retime or reframe it |
+
+A camera saved with a zoom or a curve of its own shows it as **Custom**, and plays and renders exactly as saved until you pick one of the choices.
 
 ### Notes with one-click fixes
 
@@ -401,7 +403,7 @@ The work splits like this:
 | --- | --- | --- |
 | `dolly init` | makes the current folder a workspace | once, in the folder for your clips |
 | `dolly init <product> --from <repo>` | adds a product: writes `project.json` and a first scenario | once per product |
-| `dolly doctor` | checks Node, Chrome, ffmpeg, cwebp and your products | first, and whenever something will not run |
+| `dolly doctor` | checks Node, Chrome, ffmpeg and your products | first, and whenever something will not run |
 | `dolly inspect <product> [page]` | lists a page's buttons and areas with their positions, plus a screenshot | before writing a scenario |
 | `dolly list [product]` | shows every clip and where it stands (recorded, rendered, out of date) | to see what needs doing |
 | `dolly record <product> <clip>` | records a take and builds its camera | after writing or changing a scenario, or when the product changed |

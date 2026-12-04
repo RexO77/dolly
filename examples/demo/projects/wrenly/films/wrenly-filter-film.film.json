@@ -1,0 +1,53 @@
+{
+  "take": "wrenly-filter-film",
+  "shots": [
+    {
+      "part": "hook",
+      "at": 1.82,
+      "length": 2.4,
+      "subject": "review-chip"
+    },
+    {
+      "part": "feature 1",
+      "at": 5.82,
+      "length": 4.45,
+      "subject": "todo-list"
+    },
+    {
+      "part": "feature 1 detail",
+      "at": 6.6,
+      "length": 2.6,
+      "subject": "todo-chip"
+    },
+    {
+      "part": "feature 2",
+      "at": 9.82,
+      "length": 2,
+      "subject": "done-list"
+    },
+    {
+      "part": "payoff",
+      "at": 2.6,
+      "length": 4,
+      "subject": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "scale": "wide"
+    },
+    {
+      "part": "after",
+      "at": 4.4,
+      "length": 2.8,
+      "subject": "progress"
+    }
+  ],
+  "ending": {
+    "copy": "Wrenly.",
+    "tagline": "Find the week in one press.",
+    "logo": "app/mark.svg",
+    "name": "Wrenly"
+  }
+}

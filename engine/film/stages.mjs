@@ -12,6 +12,7 @@ import { directFilm } from './direct.mjs';
 import { renderFilm, renderFilmStill } from './render.mjs';
 import { resolveShots } from './shots.mjs';
 import { judgeFilm } from './judge.mjs';
+import { DRAFT, FILM } from './grammar.mjs';
 
 const savedInStudio = (clip) => existsSync(clip.paths.film) && readJson(clip.paths.film).directed === 'studio';
 
@@ -78,18 +79,34 @@ export async function judgeLaunch(project, clip, { film, onStep } = {}) {
   return { notes: judgeFilm(shots, frames, src.takes), shots, frames };
 }
 
+/** A draft's render settings for `film`: DRAFT.scale of its size, one subframe, no grain, a quick encode. */
+function draftOf(film) {
+  const { width, height } = { ...FILM, ...film.output };
+  const even = (n) => Math.round((n * DRAFT.scale) / 2) * 2;
+  const { subframes, grain, crf, preset, decode } = DRAFT;
+  return { subframes, grain, crf, preset, decode, width: even(width), height: even(height) };
+}
+
 /**
  * Render the clip's launch film and its poster, then judge it. `onStep`
  * reports each step as it starts: 'film' (the spec, from filmFor), the
  * renderer's 'shot', 'ending' and 'sound', then 'poster' and each 'judge'.
+ * A `draft` renders <clip>-film-draft.mp4 instead, small and quick (DRAFT),
+ * with no poster, and leaves the final alone. `fps` renders at another rate
+ * than the film's own.
  */
-export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false } = {}) {
+export async function renderLaunch(project, clip, { onProgress, onStep, redirect = false, draft = false, fps } = {}) {
   const directed = filmFor(project, clip, { redirect });
   const { film, warnings } = directed;
   onStep?.('film', directed);
   const src = sources(project, clip, film);
   mkdirSync(project.paths.out, { recursive: true });
-  const result = await renderFilm({ ...src, out: clip.paths.launch, onProgress, onStep });
+  const out = draft ? clip.paths.launchDraft : clip.paths.launch;
+  const result = await renderFilm({ ...src, out, onProgress, onStep, ...(draft ? draftOf(film) : {}), ...(fps ? { fps } : {}) });
+  if (draft) {
+    const judged = await judgeLaunch(project, clip, { film, onStep });
+    return { out, poster: null, duration: result.duration, frames: result.frames, warnings, notes: judged.notes, shots: judged.shots, stills: judged.frames };
+  }
   /* The poster is the payoff, or the middle of the film. */
   const shots = result.shots;
   onStep?.('poster');
@@ -99,5 +116,5 @@ export async function renderLaunch(project, clip, { onProgress, onStep, redirect
   const height = Math.round((width * still.height) / still.width);
   writeWebp(resample(still.frame, still.width, still.height, width, height, [0, 0, still.width, still.height]), width, height, clip.paths.launchPoster, 85);
   const judged = await judgeLaunch(project, clip, { film, onStep });
-  return { out: clip.paths.launch, poster: clip.paths.launchPoster, duration: result.duration, frames: result.frames, warnings, notes: judged.notes, shots: judged.shots, stills: judged.frames };
+  return { out, poster: clip.paths.launchPoster, duration: result.duration, frames: result.frames, warnings, notes: judged.notes, shots: judged.shots, stills: judged.frames };
 }

@@ -25,12 +25,19 @@ const DEFAULT_CUT_FADE = 0.25;
 /** A wash fainter than this changes no pixel, so it is not drawn. */
 const UNSEEN_WASH = 0.002;
 
-/** A -filter_complex graph for the spec's cut, or undefined. */
-export function cutFilter(cut) {
+/** A -filter_complex graph for the spec's cut, or undefined; with `size`, the cut is then scaled to {width, height}. */
+export function cutFilter(cut, size) {
   if (!cut) return undefined;
   const fade = cut.fade ?? DEFAULT_CUT_FADE;
-  return `[0:v]trim=0:${cut.from},setpts=PTS-STARTPTS[v0];[0:v]trim=${cut.to},setpts=PTS-STARTPTS[v1];`
-    + `[v0][v1]xfade=transition=fade:duration=${fade}:offset=${cut.from - fade}[v]`;
+  const graph = `[0:v]trim=0:${cut.from},setpts=PTS-STARTPTS[v0];[0:v]trim=${cut.to},setpts=PTS-STARTPTS[v1];`
+    + `[v0][v1]xfade=transition=fade:duration=${fade}:offset=${cut.from - fade}`;
+  return size ? `${graph}[vc];[vc]scale=${size.width}:${size.height}[v]` : `${graph}[v]`;
+}
+
+/** A master's size once decoded at `decode` times its pixels: even on both sides. */
+export function decodedSize({ width, height }, decode = 1) {
+  if (decode === 1) return { width, height };
+  return { width: Math.round((width * decode) / 2) * 2, height: Math.round((height * decode) / 2) * 2 };
 }
 
 /** The delivery size for a master: `width` wide at the master's aspect, even on both sides, or `size` ("WxH"). */
@@ -111,16 +118,21 @@ export class WorkerPool {
  *   crf, x264      encoder quality and preset
  *   css            master pixels per CSS pixel (sizes the spotlight's radius)
  *   poster         {path, at?, width, quality}; `at` in seconds, else the last frame
+ *   decode         decode the master at this share of its pixels first (a draft's 0.5); 1 by default
  *   onProgress     called with (framesWritten, totalFrames)
  */
-export async function render({ master, spec, out, width = 1920, size, crf = 20, x264 = 'slow', css = 2, poster, onProgress }) {
-  requireTools('ffmpeg', 'ffprobe', ...(poster ? ['cwebp'] : []));
+export async function render({ master, spec, out, width = 1920, size, crf = 20, x264 = 'slow', css = 2, decode = 1, poster, onProgress }) {
+  requireTools('ffmpeg', 'ffprobe', ...(poster ? ['webp'] : []));
   spec = normalizeSpec(spec);
   const { errors, warnings } = checkSpec(spec);
   if (errors.length) throw new Error(`the camera spec has errors: ${errors.join('; ')}`);
   const source = probe(master);
   const { width: OW, height: OH } = outputSize(source, { width, size });
-  const { width: W, height: H, fps } = source;
+  const { fps } = source;
+  /* The camera works in fractions of the master, so a smaller decode only changes how many pixels it has. */
+  const { width: W, height: H } = decodedSize(source, decode);
+  const scaled = decode !== 1 ? { width: W, height: H } : undefined;
+  css *= decode;
   const { end, cut } = spec.source;
   const cutLength = cut ? source.duration - (cut.to - cut.from) - (cut.fade ?? DEFAULT_CUT_FADE) : source.duration;
   const total = Math.round(Math.min(end ?? Infinity, cutLength) * fps);
@@ -158,7 +170,7 @@ export async function render({ master, spec, out, width = 1920, size, crf = 20, 
 
   let frames;
   try {
-    frames = await decodeFrames(master, { width: W, height: H, filter: cutFilter(cut), end }, async (frame, i) => {
+    frames = await decodeFrames(master, { width: W, height: H, filter: cutFilter(cut, scaled), scale: Boolean(scaled), end }, async (frame, i) => {
       while (i - written >= ahead) await nextWrite();
       if (failures.length) throw failures[0];
       const shot = shotAt(spec, i / fps, W, H, OW, OH);
@@ -218,7 +230,7 @@ export async function renderStill({ master, spec, t, width = 1920, size, css = 2
 
 /** A poster from one moment of the clip (seconds on its clock), without rendering the clip. */
 export async function renderPoster({ master, spec, t, width, size, css, poster }) {
-  requireTools('ffmpeg', 'ffprobe', 'cwebp');
+  requireTools('ffmpeg', 'ffprobe', 'webp');
   const still = await renderStill({ master, spec, t, width, size, css });
   mkdirSync(dirname(poster.path), { recursive: true });
   writePoster(still.frame, still.width, still.height, poster);

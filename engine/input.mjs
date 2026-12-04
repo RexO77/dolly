@@ -5,7 +5,8 @@
  * The screencast never draws a cursor, so the only trace of the hand is
  * what it lights up and when. That sets the rules: paths bow gently and
  * land softly, glides are held to the wall clock so DevTools latency cannot
- * stretch them, and a press lasts as long as a real one.
+ * stretch them, a glide lights up only what it leaves and what it lands on,
+ * and a press lasts as long as a real one.
  *
  * A scenario imports nothing: everything it needs is on `h`, including
  * `h.ease`, `h.seeded` and `h.grammar`, so it runs from any workspace.
@@ -36,6 +37,32 @@ export function fraction(rect, { width, height }, pad = 0) {
  */
 export function evaluate(page, fn, ...args) {
   return page.evaluate(({ source, args }) => (0, eval)(`(${source})`)(...args), { source: fn.toString(), args });
+}
+
+/**
+ * In the page: what the pointer would hover at each point, as the element
+ * under it and its ancestors, each element by a number shared across points.
+ */
+function hoverChains(points) {
+  const ids = new Map();
+  return points.map(({ x, y }) => {
+    const chain = [];
+    for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) {
+      if (!ids.has(el)) ids.set(el, ids.size);
+      chain.push(ids.get(el));
+    }
+    return chain;
+  });
+}
+
+/**
+ * Given the hover chains of a glide's start, its end and then each of its
+ * points, which points the pointer may take: those that hover nothing the
+ * start or the end does not.
+ */
+function quietPoints([from, to, ...points]) {
+  const lit = new Set([...from, ...to]);
+  return points.map((chain) => chain.every((id) => lit.has(id)));
 }
 
 /** Poll `attempt` every 120ms until it returns something, or throw `failure()` after `timeout` ms. */
@@ -69,18 +96,41 @@ export function helpers(page, { width, height }, take = { beats: {}, boxes: {}, 
     mouse.y = y;
   };
 
-  /** Glide along a curve through `ctrl`, held to the wall clock so a 600ms glide takes 600ms. */
-  const path = async (to, ms, { ctrl, curve = ease.cubic } = {}) => {
+  /**
+   * Glide along a curve through `ctrl`, held to the wall clock so a 600ms
+   * glide takes 600ms. With no cursor, anything the glide crosses that
+   * lights up on hover reads as a flicker, so the pointer only goes where
+   * it lights nothing but what it leaves and what it lands on, and skips
+   * the rest in one move. `sweep` sends every move, for a drag.
+   */
+  const path = async (to, ms, { ctrl, curve = ease.cubic, sweep = false } = {}) => {
     const from = { ...mouse };
     const through = ctrl ?? { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const at = (e) => {
+      const a = (1 - e) * (1 - e);
+      const b = 2 * (1 - e) * e;
+      const c = e * e;
+      return { x: a * from.x + b * through.x + c * to.x, y: a * from.y + b * through.y + c * to.y };
+    };
+    /* The glide as points 2px apart or so, and which of them the pointer may take. */
+    const n = Math.max(2, Math.min(400, Math.ceil((Math.hypot(through.x - from.x, through.y - from.y) + Math.hypot(to.x - through.x, to.y - through.y)) / 2)));
+    const points = Array.from({ length: n + 1 }, (_, i) => at(i / n));
+    const open = sweep ? null : quietPoints(await page.evaluate(hoverChains, [from, to, ...points]));
+    let sent = -1;
     const began = performance.now();
     for (;;) {
       const u = Math.min(1, elapsed(began) / Math.max(ms, 1));
       const e = curve(u);
-      const a = (1 - e) * (1 - e);
-      const b = 2 * (1 - e) * e;
-      const c = e * e;
-      await page.mouse.move(a * from.x + b * through.x + c * to.x, a * from.y + b * through.y + c * to.y);
+      if (sweep) {
+        const p = at(e);
+        await page.mouse.move(p.x, p.y);
+      } else {
+        const i = Math.max(0, Math.min(n, Math.round(e * n)));
+        if (i !== sent && open[i]) {
+          await page.mouse.move(points[i].x, points[i].y);
+          sent = i;
+        }
+      }
       if (u >= 1) break;
       await sleep(8);
     }
@@ -252,7 +302,7 @@ export function helpers(page, { width, height }, take = { beats: {}, boxes: {}, 
       act('press');
       await page.mouse.down();
       await sleep(hold);
-      await path(end, ms);
+      await path(end, ms, { sweep: true });
       await sleep(hold);
       await page.mouse.up();
     },

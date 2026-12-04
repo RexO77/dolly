@@ -1,47 +1,149 @@
 /**
- * The ffmpeg, ffprobe and cwebp calls every stage shares. Frames move as raw
- * rgb24 through pipes, so nothing is re-encoded between stages.
+ * The ffmpeg and ffprobe calls every stage shares. Frames move as raw rgb24
+ * through pipes, so nothing is re-encoded between stages.
+ *
+ * Every call goes through one resolver, tools(): DOLLY_FFMPEG (and
+ * DOLLY_FFPROBE) when set, else the ffmpeg on your PATH when it encodes
+ * H.264 with libx264, else the one bundled with Dolly (ffmpeg-static and
+ * @ffprobe-installer, optional dependencies). WebP goes through whichever of
+ * those has libwebp, and only then through cwebp.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
-/** The error for a tool that is not installed, with the way to get it. */
-function missingTool(bin) {
-  return new Error(`${bin} is not installed, or not on your PATH. Run \`dolly doctor\`: it prints the command that installs it`);
+const require = createRequire(import.meta.url);
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/**
+ * The binaries bundled with Dolly, each null when it did not install (an
+ * install that skipped optional dependencies or their install scripts).
+ * Found by their packages' folders: the wrappers' code is never loaded.
+ */
+export function bundledPaths() {
+  const folder = (name, from = require) => {
+    try {
+      return dirname(from.resolve(`${name}/package.json`));
+    } catch {
+      return null;
+    }
+  };
+  const ffmpegDir = folder('ffmpeg-static');
+  const probeDir = folder('@ffprobe-installer/ffprobe');
+  const platformDir = probeDir && folder(`@ffprobe-installer/${process.platform}-${process.arch}`, createRequire(join(probeDir, 'package.json')));
+  const at = (dir, name) => (dir && existsSync(join(dir, `${name}${EXE}`)) ? join(dir, `${name}${EXE}`) : null);
+  return { ffmpeg: at(ffmpegDir, 'ffmpeg'), ffprobe: at(platformDir, 'ffprobe') };
+}
+
+/**
+ * What a binary is: whether it runs, its version, and (with `encoders`)
+ * whether it has libx264 and libwebp. Never throws: one that does not run
+ * says why.
+ */
+export function inspectBinary(path, { encoders = false } = {}) {
+  const r = spawnSync(path, encoders ? ['-encoders'] : ['-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
+  if (r.error) return { ok: false, why: r.error.code === 'ENOENT' ? 'not found' : r.error.message.split('\n')[0] };
+  if (r.status !== 0) return { ok: false, why: `${r.stderr || r.stdout}`.trim().split('\n').pop() || `it exited with ${r.status}` };
+  const version = /\b(?:ffmpeg|ffprobe) version (\S+)/.exec(`${r.stderr}\n${r.stdout}`)?.[1] ?? /^\s*(\d+\.\d+\.\d+)/m.exec(r.stdout)?.[1] ?? null;
+  const has = (encoder) => new RegExp(`^\\s*V\\S*\\s+${encoder}\\s`, 'm').test(r.stdout);
+  return { ok: true, version, ...(encoders ? { h264: has('libx264'), webp: has('libwebp') } : {}) };
+}
+
+/**
+ * Choose the binaries. Pure given its inputs, so it can be tested with
+ * fakes: `env` for DOLLY_FFMPEG and DOLLY_FFPROBE, `bundled` for the
+ * bundled paths, `inspect` in place of inspectBinary. Returns
+ *   ffmpeg   {path, source, version, because?}: the first that encodes H.264
+ *            (`because` says why the bundled one was chosen), or null
+ *   ffprobe  {path, source, version}, or null
+ *   webp     {path, tool: 'ffmpeg' | 'cwebp', source}, or null
+ *   why      for each one that is null, why, in words
+ * `source` is 'DOLLY_FFMPEG', 'DOLLY_FFPROBE', 'system' or 'bundled'.
+ */
+export function resolveTools({ env = process.env, bundled = bundledPaths(), inspect = inspectBinary } = {}) {
+  const why = {};
+  const candidates = env.DOLLY_FFMPEG
+    ? [{ path: env.DOLLY_FFMPEG, source: 'DOLLY_FFMPEG' }]
+    : [{ path: 'ffmpeg', source: 'system' }, ...(bundled.ffmpeg ? [{ path: bundled.ffmpeg, source: 'bundled' }] : [])];
+  const seen = candidates.map((c) => ({ ...c, ...inspect(c.path, { encoders: true }) }));
+  const chosen = (c) => ({ path: c.path, source: c.source, version: c.version, ...(c.because ? { because: c.because } : {}) });
+
+  const video = seen.find((c) => c.ok && c.h264);
+  if (video?.source === 'bundled') {
+    const [system] = seen;
+    video.because = system.ok ? 'the ffmpeg on your PATH has no libx264' : system.why === 'not found' ? 'there is no ffmpeg on your PATH' : `the ffmpeg on your PATH did not run (${system.why})`;
+  }
+  if (!video) {
+    const [first] = seen;
+    const label = first.source === 'DOLLY_FFMPEG' ? `DOLLY_FFMPEG (${first.path})` : 'the ffmpeg on your PATH';
+    why.ffmpeg = `${label} ${first.ok ? 'was built without libx264, so it cannot encode H.264' : `did not run (${first.why})`}`;
+    if (first.source === 'system') why.ffmpeg += bundled.ffmpeg ? ', and the bundled ffmpeg has no libx264 either' : ', and the bundled ffmpeg is not installed';
+  }
+
+  /* ffprobe only reads, so any that runs will do: one named, one beside DOLLY_FFMPEG, the system's, the bundled one. */
+  const probes = [
+    ...(env.DOLLY_FFPROBE ? [{ path: env.DOLLY_FFPROBE, source: 'DOLLY_FFPROBE' }] : []),
+    ...(env.DOLLY_FFMPEG && !env.DOLLY_FFPROBE && env.DOLLY_FFMPEG.includes('/') ? [{ path: join(dirname(env.DOLLY_FFMPEG), `ffprobe${EXE}`), source: 'DOLLY_FFMPEG' }] : []),
+    { path: 'ffprobe', source: 'system' },
+    ...(bundled.ffprobe ? [{ path: bundled.ffprobe, source: 'bundled' }] : []),
+  ];
+  let ffprobe = null;
+  for (const c of probes) {
+    const found = inspect(c.path);
+    if (found.ok) {
+      ffprobe = chosen({ ...c, ...found });
+      break;
+    }
+  }
+  if (!ffprobe) why.ffprobe = `no ffprobe runs here: there is none on your PATH, and the bundled one ${bundled.ffprobe ? 'did not run' : 'is not installed'}`;
+
+  /* WebP: the video ffmpeg when it has libwebp, then any other ffmpeg that does (the bundled one even beside DOLLY_FFMPEG), then cwebp. */
+  if (env.DOLLY_FFMPEG && bundled.ffmpeg && !seen.some((c) => c.ok && c.webp)) seen.push({ path: bundled.ffmpeg, source: 'bundled', ...inspect(bundled.ffmpeg, { encoders: true }) });
+  const withWebp = [video, ...seen].find((c) => c?.ok && c.webp);
+  let webp = withWebp ? { path: withWebp.path, tool: 'ffmpeg', source: withWebp.source } : null;
+  if (!webp && inspect('cwebp').ok) webp = { path: 'cwebp', tool: 'cwebp', source: 'system' };
+  if (!webp) why.webp = 'no ffmpeg here has libwebp, and cwebp is not on your PATH';
+
+  return { ffmpeg: video ? chosen(video) : null, ffprobe, webp, why };
+}
+
+let resolved = null;
+
+/** The binaries this process runs, resolved once. */
+export function tools() {
+  return (resolved ??= resolveTools());
+}
+
+/** The path to run for `name` ('ffmpeg', 'ffprobe' or 'webp'), or an error that says what is wrong and where to look. */
+function bin(name) {
+  const found = tools();
+  if (found[name]) return found[name].path;
+  throw new Error(`${found.why[name]}. Run \`dolly doctor\`: it prints the command that fixes it`);
 }
 
 /** Run a tool to completion and return its stdout; its error output becomes the error's message. */
-function run(bin, args, options = {}) {
+function run(name, args, options = {}) {
+  const path = bin(name);
   try {
-    return execFileSync(bin, args, { maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'pipe'], ...options });
+    return execFileSync(path, args, { maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'pipe'], ...options });
   } catch (error) {
-    if (error.code === 'ENOENT') throw missingTool(bin);
     const detail = error.stderr?.toString().trim() || error.message;
-    throw new Error(`${bin} failed: ${detail}`, { cause: error });
+    throw new Error(`${name === 'webp' ? tools().webp.tool : name} failed: ${detail}`, { cause: error });
   }
 }
 
-/** Start a long-running tool, and fail clearly when it is not installed. */
-async function start(bin, args, options) {
-  const child = spawn(bin, args, options);
-  try {
-    await once(child, 'spawn');
-  } catch (error) {
-    throw error.code === 'ENOENT' ? missingTool(bin) : error;
-  }
+/** Start a long-running tool. */
+async function start(name, args, options) {
+  const child = spawn(bin(name), args, options);
+  await once(child, 'spawn');
   return child;
 }
 
-const checked = new Set();
-
-/** Fail early, before any work, when a tool a stage needs is missing. Checked once per process. */
-export function requireTools(...bins) {
-  for (const bin of bins) {
-    if (checked.has(bin)) continue;
-    run(bin, ['-version']);
-    checked.add(bin);
-  }
+/** Fail early, before any work, when a tool a stage needs ('ffmpeg', 'ffprobe' or 'webp') is missing. */
+export function requireTools(...names) {
+  for (const name of names) bin(name);
 }
 
 /** Run ffmpeg quietly, overwriting its output. */
@@ -139,15 +241,28 @@ export async function encoder(out, { width, height, fps, crf, preset, filter }) 
   };
 }
 
-/** A PNG file to WebP at `quality`, with cwebp. */
+/**
+ * The arguments that encode one picture to WebP with ffmpeg's libwebp.
+ * Handed bgra, libwebp converts to YUV itself, as cwebp does, so a poster
+ * comes out byte for byte the one `cwebp -q` makes with the same libwebp.
+ */
+const webpArgs = (quality, out) => ['-frames:v', '1', '-c:v', 'libwebp', '-pix_fmt', 'bgra', '-quality', String(quality), out];
+
+/** A PNG file to WebP at `quality`. */
 export function pngToWebp(png, out, quality = 85) {
-  run('cwebp', ['-quiet', '-q', String(quality), png, '-o', out]);
+  if (tools().webp?.tool === 'cwebp') run('webp', ['-quiet', '-q', String(quality), png, '-o', out]);
+  else run('webp', ['-v', 'error', '-y', '-i', png, ...webpArgs(quality, out)]);
 }
 
-/** A raw rgb24 frame to WebP. ffmpeg often ships without a WebP encoder, so it goes through PNG and cwebp. */
+/** A raw rgb24 frame to WebP at `quality`: straight through ffmpeg's libwebp, or through a PNG and cwebp. */
 export function writeWebp(frame, width, height, out, quality = 85) {
+  const raw = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-i', '-'];
+  if (tools().webp?.tool !== 'cwebp') {
+    run('webp', ['-v', 'error', '-y', ...raw, ...webpArgs(quality, out)], { input: frame });
+    return;
+  }
   const png = `${out}.tmp.png`;
-  ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${width}x${height}`, '-i', '-', '-frames:v', '1', png], { input: frame });
+  ffmpeg([...raw, '-frames:v', '1', png], { input: frame });
   try {
     pngToWebp(png, out, quality);
   } finally {

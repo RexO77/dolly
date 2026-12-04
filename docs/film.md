@@ -28,6 +28,8 @@ Every close-up is tilted back with its text on a diagonal, and the diagonal flip
 
 ## Record a launch take
 
+`dolly init <project> --launch <clip>` writes a launch scenario to start from, with the meta below and its film written as the template.
+
 A launch film's close-ups magnify the UI up to 6.5 times, so the take needs the pixels for it, and enough frames for smooth 24 fps at that size. Give the scenario its own meta:
 
 ```js
@@ -42,9 +44,38 @@ export const meta = {
 
 Mark a box for everything a shot might look at, with `h.box`, `h.boxCss`, or `h.boxCss(name, await h.boxOf(selector))`.
 
-## Write the film
+## Write the film from a brief
 
-Export `film` from the scenario: the beats to cut on, and what each shot looks at.
+The quickest film to write is the template: the story of the film, which Dolly cuts into shots on the grammar's timing. An agent can fill one from a one-line brief.
+
+```js
+export const film = {
+  hook: { on: 'review', subject: 'review-chip' },
+  features: [
+    { on: 'todo', subject: 'todo-list', detail: { on: 'todo-shown', subject: 'todo-chip' } },
+    { on: 'done', subject: 'done-list' },
+  ],
+  payoff: { on: 'all', after: 'progress' },
+  ending: { copy: 'Wrenly.', tagline: 'Find the week in one press.', logo: 'app/mark.svg', name: 'Wrenly' },
+};
+```
+
+| Part | What it is | Shots |
+| --- | --- | --- |
+| `hook` | the first small thing that moves: a chip, a button | an accent, 2.4s |
+| `features` | one to three, each `{ on, subject }`: what the feature does | a look, 4 to 6s, stretched toward a 30 second film |
+| `detail` | optional, on a feature: one thing it changed, close | an accent, 2.6s |
+| `payoff` | the beat it all lands on | the one wide shot, 4s |
+| `after` | optional, on the payoff: a box for what it left | a close-up 1.2s after the payoff's beat, 2.8s |
+| `ending` | the copy, then the logo | about 9s |
+
+A film runs from 30 seconds (one feature) to about 40 (three features with their details). Every part also takes a shot's own keys (`lead`, `length`, `scale`, `rack`, `diagonal`, below), which win over the template's. Space the presses about four seconds apart in the take, so each feature's look has its own stretch of take to cut from. The shots the template makes are written to the film file with the part each came from, and the judge and `dolly check` name a shot by its part.
+
+This is `examples/demo`'s `wrenly-filter-film`, filmed from the brief "a launch film of the filter feature".
+
+## Write the film as shots
+
+For a cut the template cannot express, export `film` as its shots: the beats to cut on, and what each shot looks at.
 
 ```js
 export const film = {
@@ -77,11 +108,14 @@ export const film = {
 
 ```bash
 dolly record shop shop-launch
-dolly film shop shop-launch --judge
+dolly film shop shop-launch --draft
+dolly check shop shop-launch
 dolly film shop shop-launch
 ```
 
-`dolly film` writes the shots to `projects/<p>/films/<clip>.film.json`, where you can edit them, renders `out/<p>/<clip>-film.mp4` and its poster (from the payoff), and judges the film. `--judge` only judges, which is quick: it renders each shot's middle frame. A film saved in the Studio is kept; `--redirect` directs it again from the scenario.
+A draft (`--draft`) is the film at half the size, with one subframe (no motion blur) and no grain, from the master decoded at half its pixels: about ten times quicker than the final (Wrenly's 30 second filter film drafts in 43 seconds and renders in 6 minutes 46). It goes to `out/<p>/<clip>-film-draft.mp4`, never replaces the final, and is never delivered. `dolly check` reads the take's meta and runs the judge, and names the fix for each note; it exits with 1 until the film passes.
+
+`dolly film` writes the shots to `projects/<p>/films/<clip>.film.json`, where you can edit them, renders `out/<p>/<clip>-film.mp4` and its poster (from the payoff), and judges the film. `--judge` only judges, which is quick: it renders each shot's middle frame. A film saved in the Studio is kept; `--redirect` directs it again from the scenario. `--fps N` renders at N frames a second instead of the grammar's 24, to compare rates; the film file is left as it is.
 
 ## Direct it in the Studio
 
@@ -102,4 +136,4 @@ The thresholds were measured on a reference launch film, not guessed: its frames
 
 ## Where the numbers live
 
-Every number behind the look is in `engine/film/grammar.mjs`: the scales, the depth of field, the light, the drift, the shot lengths, the grade, the ending and the judge.
+Every number behind the look is in `engine/film/grammar.mjs`: the take, the scales, the depth of field, the light, the drift, the shot lengths, the template, the draft, the grade, the ending and the judge.

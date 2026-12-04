@@ -15,7 +15,7 @@ import { clipUrl, presets } from './config.mjs';
 import { openBrowser, fitWindow } from './browser.mjs';
 import { startCapture, stitch } from './capture.mjs';
 import { helpers } from './input.mjs';
-import { sleep, tempo } from './motion.mjs';
+import { driveClock, sleep, tempo } from './motion.mjs';
 import { probe, requireTools } from './ffmpeg.mjs';
 import { writeJson } from './files.mjs';
 
@@ -49,27 +49,20 @@ function watchReloads(page) {
 /**
  * Slow the product down `slow` times for the length of the take: its CSS
  * animations and transitions through Chrome's playback rate, and its timers
- * and animation frames through a page clock driven at the same rate. The
- * hand slows with it (through `tempo`). Returns a function that undoes it.
+ * and animation frames through a page clock held to the wall clock at the
+ * same rate (`driveClock`), so the two stay in step. The hand slows with it
+ * (through `tempo`). Returns a function that undoes it.
  */
 async function slowDown(page, slow) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / slow });
   await page.clock.pauseAt(await page.evaluate(() => Date.now()));
-  let running = true;
-  const STEP = 8;
-  const drive = (async () => {
-    while (running) {
-      await page.clock.runFor(STEP / slow).catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, STEP));
-    }
-  })();
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 / slow });
+  const stopClock = driveClock({ slow, advance: (ms) => page.clock.runFor(ms).catch(() => undefined) });
   tempo.slow = slow;
   return async () => {
     tempo.slow = 1;
-    running = false;
-    await drive;
+    await stopClock();
     await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 }).catch(() => undefined);
     await cdp.detach().catch(() => undefined);
     await page.clock.resume().catch(() => undefined);
@@ -126,6 +119,7 @@ async function takeOnce(project, clip, { log, query, onStep }) {
     /* The page's clock has to be in place before its scripts run, so a slow take installs it before loading. */
     if (slow > 1) await page.clock.install();
     const fit = await openScene(page, h, project, clip, url, log);
+    const colorScheme = await page.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 
     const capture = await startCapture(page, { dir: frameDir, ...viewport, dpr: fit.dpr, quality: presets.master.jpeg });
     const undoSlow = slow > 1 ? await slowDown(page, slow) : null;
@@ -155,7 +149,8 @@ async function takeOnce(project, clip, { log, query, onStep }) {
       master: { width, height, fps, duration: Math.round(duration * 1000) / 1000, frames: captured.frames.length },
       leadMs: meta.leadMs,
       tailMs: meta.tailMs,
-      ...(slow > 1 ? { slow } : {}),
+      colorScheme,
+      slow,
     });
     writeJson(clip.paths.take, take);
     return take;
@@ -175,7 +170,7 @@ async function takeOnce(project, clip, { log, query, onStep }) {
 /**
  * Record a clip: up to `takes` tries (default `meta.takes`, 1), logging
  * each rejected one. Writes the master and its take file, and returns the
- * take: {beats, boxes, notes, url, viewport, master: {width, height, fps, duration}}.
+ * take: {beats, boxes, notes, url, viewport, colorScheme, slow, master: {width, height, fps, duration}}.
  * The product must already answer at `project.base` (see `ensureServer`).
  * @param {object} project from `loadProject`
  * @param {object} clip from `loadClip`
