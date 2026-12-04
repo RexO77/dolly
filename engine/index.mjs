@@ -24,6 +24,7 @@ export { record } from './record.mjs';
 export { direct, render, poster, deliver, status, specFor } from './stages.mjs';
 export { shootStills, deliverStills } from './stills.mjs';
 export { closeup, pageSource, imageSource, writePng } from './closeup.mjs';
+export { openSite } from './open.mjs';
 export { storyboard, formatStoryboard } from './storyboard.mjs';
 
 /* The helpers a project's shared scenario code may want, and the grammar's numbers. */
