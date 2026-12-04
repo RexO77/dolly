@@ -17,7 +17,9 @@
  *   node ../../bin/dolly.mjs film wrenly wrenly-launch
  *
  * then run `npm run media:site` from the repo root. `npm run media:site -- film`
- * makes only the film's two files. The files it writes are committed.
+ * makes only the film's two files. `npm run media:site -- closeups` makes
+ * the close-up gallery and comparison from a running portfolio-os dev server.
+ * The files these scripts write are committed.
  */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,6 +30,11 @@ import { fromDirection } from '../../engine/direct.mjs';
 import { renderStill } from '../../engine/render.mjs';
 import { segments } from '../../engine/storyboard.mjs';
 import { resample } from '../../engine/camera/resample.mjs';
+
+if (process.argv[2] === 'closeups') {
+  await import('./closeups.mjs');
+  process.exit(0);
+}
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const ws = join(root, 'examples/demo');
