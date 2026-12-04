@@ -8,3 +8,6 @@ examples/*/out/
 .claude/
 # Built at publish time (npm run build:studio).
 studio/dist/
+.cloudflare/
+.wrangler/
+.dev.vars*

@@ -1,7 +1,7 @@
 /**
  * The docs, prerendered: each page in pages.mjs becomes a real
- * docs/<slug>/index.html, so a deep link survives a refresh on GitHub
- * Pages. The words are the repo's markdown, rendered here at build time
+ * docs/<slug>/index.html, so a deep link survives a refresh. The words
+ * are the repo's markdown, rendered here at build time
  * with its code highlighted, its links pointed at the site (between docs)
  * or at GitHub (to code), and placeholders where a live visual mounts.
  * The CLI reference is built from cli/commands/*.mjs, the data `dolly help`
@@ -314,7 +314,7 @@ export function fill(template, d, base) {
   const docTitle = d.page.slug ? `${d.title}: Dolly docs` : 'Dolly docs';
   return template
     .replace(/<title>[^<]*<\/title>/, `<title>${escape(docTitle)}</title>`)
-    .replace('<!--docs-meta-->', `<meta name="description" content="${escape(d.description)}"><meta property="og:title" content="${escape(docTitle)}"><meta property="og:description" content="${escape(d.description)}"><link rel="canonical" href="https://rexo77.github.io${d.url}">`)
+    .replace('<!--docs-meta-->', `<meta name="description" content="${escape(d.description)}"><meta property="og:title" content="${escape(docTitle)}"><meta property="og:description" content="${escape(d.description)}"><link rel="canonical" href="https://dolly.nischal.fyi${d.url}">`)
     .replaceAll('<!--base-->', base)
     .replace('<!--docs-sidebar-->', d.sidebar)
     .replace('<!--docs-main-->', d.main)

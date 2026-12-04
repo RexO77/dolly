@@ -58,8 +58,8 @@ Every legacy scenario into `~/Programming/dolly-clips/projects/*/scenarios/`, in
 
 ### 5. Launch video and site (after 1 to 4)
 - `examples/launch/`: a workspace that records the Studio directing a clip; the film is Dolly's launch video.
-- A site whose hero is a live clip you direct by dragging; install per package manager; prompts for agents. Built in `site/` from `examples/demo` (Wrenly, a fictional tracker), Night like the Studio; deploys to GitHub Pages once Pages is switched on in the repo's settings.
-- Checks: [ ] the site is live at rexo77.github.io/dolly; [ ] the launch video is shot.
+- A site whose hero is a live clip you direct by dragging; install per package manager; prompts for agents. Built in `site/` from `examples/demo` (Wrenly, a fictional tracker), Night like the Studio; hosted on Cloudflare Workers at dolly.nischal.fyi.
+- Checks: [x] the site is live at dolly.nischal.fyi; [ ] the launch video is shot.
 
 ### Later
 - Moment-anchored cameras (`{at: "click-1"}`), a jank and layout-shift gate on record, posters from `settle`.

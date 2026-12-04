@@ -16,7 +16,7 @@
   ],
   "license": "MIT",
   "author": "Nischal Skanda",
-  "homepage": "https://github.com/RexO77/dolly#readme",
+  "homepage": "https://dolly.nischal.fyi/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/RexO77/dolly.git"
@@ -55,6 +55,7 @@
     "build:studio": "vite build --config studio/vite.config.mjs",
     "dev:studio": "node bin/dolly.mjs studio --dev",
     "build:site": "vite build --config site/vite.config.mjs",
+    "deploy:site": "npm run build:site && cd site && cf deploy --prebuilt --mode production",
     "dev:site": "vite --config site/vite.config.mjs --port 4850",
     "media:site": "node site/scripts/media.mjs",
     "frames:site": "node site/scripts/frames.mjs"
@@ -63,10 +64,12 @@
     "playwright-core": "^1.63.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-beta.v.8",
     "@eslint/js": "^10.0.1",
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
     "@fontsource/dm-mono": "^5.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "cf": "1.0.0-beta.26",
     "eslint": "^10.11.0",
     "globals": "^17.12.0",
     "highlight.js": "^11.12.0",

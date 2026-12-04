@@ -11,7 +11,7 @@ Dolly records a real web product in a real Chrome window parked off screen, with
 - `engine/film/` launch mode: `grammar.mjs` (every number behind the look), `camera.mjs` (the take as a plane through a perspective camera), `shots.mjs` (a shot's camera, focus and light from its subject), `direct.mjs` (a scenario's `film` to shots), `frame.mjs` (one frame: mipmapped sampling, optical depth of field, light on the plane), `render.mjs` (crops, workers, motion blur, grain), `ending.mjs` (copy, then the logo), `judge.mjs` (a film still's checklist), `stages.mjs`.
 - `cli/` the `dolly` command: `index.mjs` dispatches, one module per command in `cli/commands/` exporting `usage`, `summary`, optional `flags`, `details`, `examples` and `aliases`, and a default function.
 - `studio/` the Studio (`dolly studio`, alias `storyboard`): React and Motion, built with Vite into `studio/dist` (shipped; run `npm run build:studio`). `src/model/` is framework-free (the clip, its edits, verbs and fixes; the transport and drawing) and imports the engine's camera modules directly; `src/ui/` holds Dolly's controls (the lens barrel, `sound.js` for the Studio's Web Audio sounds); `src/parts/` the screen; `src/styles/tokens.css` the visual system. Work on it live with `dolly studio <p> --dev`.
-- `site/` the landing page (Vite, built to `site/dist`, deployed to GitHub Pages), and `examples/demo/` a workspace with Wrenly, a fictional product the site's clips are recorded from.
+- `site/` the landing page (Vite, built to `site/.cloudflare/output/v0`, deployed to Cloudflare Workers at `dolly.nischal.fyi`), and `examples/demo/` a workspace with Wrenly, a fictional product the site's clips are recorded from.
 - The scripts Dolly was ported from are not part of this repo.
 
 ## Workspaces

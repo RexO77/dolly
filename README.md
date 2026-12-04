@@ -191,6 +191,21 @@ npm run check    # lint and tests
 
 Keep each pull request to one change, and keep `npm run check` green.
 
+### Website
+
+The site and docs live at [dolly.nischal.fyi](https://dolly.nischal.fyi/), hosted on Cloudflare Workers with static assets. `site/cloudflare.config.ts` defines the Worker and its custom domain.
+
+```sh
+npm run dev:site     # preview locally
+npm run build:site   # build the site and generated docs
+npx cf auth login    # sign in before deploying
+npm run deploy:site  # build and deploy to Cloudflare
+```
+
+Deploying reads the Cloudflare account from `CLOUDFLARE_ACCOUNT_ID`.
+
+The Cloudflare CLI requires Node 22.23+, 24.22+, or 26.12+ within those major versions. The build output stays in `site/.cloudflare/output/v0/` and is excluded from git. GitHub holds the source; GitHub Pages hosting is disabled.
+
 ## License
 
 MIT
